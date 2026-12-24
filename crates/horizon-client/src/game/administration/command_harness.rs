@@ -1200,7 +1200,8 @@ impl Game<'_> {
                     // The owner's real click in whatever menu is open, its own
                     // inventory (window 0) included.
                     self.harness_accept_teleport(deadline)?;
-                    let number = |key: &str| op[key].as_i64().ok_or(format!("menu click: no {key}"));
+                    let number =
+                        |key: &str| op[key].as_i64().ok_or(format!("menu click: no {key}"));
                     let click = horizon_protocol::packets::play::ContainerClick {
                         container: self.harness_owner_menu()?.2,
                         state: 0,
@@ -1289,8 +1290,9 @@ impl Game<'_> {
                     let pos = std::array::from_fn(|i| op["pos"][i].as_i64().unwrap_or(0) as i32);
                     let sequence = op["sequence"].as_i64().unwrap_or(0) as i32;
                     let face = op["face"].as_i64().unwrap_or(1) as i32;
-                    let cursor =
-                        std::array::from_fn(|i| op["cursor"][i].as_f64().unwrap_or([0.5, 1.0, 0.5][i]) as f32);
+                    let cursor = std::array::from_fn(|i| {
+                        op["cursor"][i].as_f64().unwrap_or([0.5, 1.0, 0.5][i]) as f32
+                    });
                     let owner = self
                         .serving
                         .as_ref()
