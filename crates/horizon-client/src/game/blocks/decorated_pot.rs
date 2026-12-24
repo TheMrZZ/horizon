@@ -328,6 +328,51 @@ mod saved_stack_tests {
                 pot.get("item").and_then(|item| item.get("components")),
                 Some(&parse(r#"{"minecraft:custom_data":{keep:881}}"#))
             );
+            // The tracked identity of a stack inside the pot's stack stays with it.
+            let mut pot = parse(
+                r#"{item:{id:"minecraft:shulker_box",count:1,components:{max_stack_size:1,"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:1,"horizon:stack_id":77L}}]}}}"#,
+            );
+            assert!(game.clean_saved_stack(&mut pot, "item"));
+            assert_eq!(
+                pot.get("item").and_then(|item| item.get("components")),
+                Some(&parse(
+                    r#"{"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:1,"horizon:stack_id":77L}}]}"#
+                ))
+            );
+        });
+    }
+
+    /// The same pot from a chunk on disk: the chunk's next save writes the stack
+    /// as `ItemStack.CODEC` read it, though nobody used the pot.
+    #[test]
+    #[ignore = "daily"]
+    fn a_chunk_saved_again_writes_its_pots_stack_without_those_components() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            game.set_allow_commands(true);
+            let chunk = horizon_client::chunk::Chunk::empty(0, 0);
+            game.world.chunks.insert((0, 0), std::sync::Arc::new(chunk));
+            game.block_ticks
+                .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
+                .unwrap();
+            assert!(game.run_command("setblock 1 64 1 minecraft:decorated_pot"));
+            let parse = |snbt: &str| horizon_core::nbt::parse_snbt(snbt).unwrap().0;
+            let saved = parse(
+                r#"{id:"minecraft:decorated_pot",x:1,y:64,z:1,item:{id:"minecraft:stone",count:2,components:{"minecraft:max_stack_size":64,"minecraft:custom_data":{keep:881}}}}"#,
+            );
+            super::spill::put_saved_entity(&mut game.world, [1, 64, 1], saved);
+            game.world.loaded_chunks = vec![(0, 0, false)];
+            game.clean_loaded_stacks();
+            let chunk = &game.world.chunks[&(0, 0)];
+            let root =
+                horizon_client::save::encode(chunk, game.pack.assets.registry, game.res.biomes());
+            let Some(horizon_core::nbt::Tag::List(pots)) = root.tag.get("block_entities") else {
+                panic!("the chunk keeps its block entities");
+            };
+            assert_eq!(
+                pots[0].get("item").and_then(|item| item.get("components")),
+                Some(&parse(r#"{"minecraft:custom_data":{keep:881}}"#))
+            );
         });
     }
 }
