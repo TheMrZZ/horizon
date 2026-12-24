@@ -162,7 +162,8 @@ impl AngerLevel {
 pub struct AngerManagement {
     suspects: Vec<Who>,
     anger: HashMap<Who, i32>,
-    /// The player occupying the live suspect slot after a player hit.
+    /// The player occupying the live suspect slot: `Who::Player` alone does
+    /// not say which one the warden is angry at.
     hurt_player: Option<[i32; 4]>,
     /// `angerByUuid`: the suspects that are not in the level, kept by UUID so
     /// their anger goes on calming down while they are away and finds them
@@ -328,6 +329,10 @@ impl AngerManagement {
     pub fn suspects(&self) -> &[Who] {
         &self.suspects
     }
+    /// The UUID of the player `Who::Player` stands for in [`Self::suspects`].
+    pub fn player(&self) -> Option<[i32; 4]> {
+        self.hurt_player
+    }
 }
 
 /// The warden's state: anger, its vibration listener and its brain.
@@ -354,6 +359,27 @@ impl Warden {
 
     pub fn target(&self) -> Option<Who> {
         self.brain.mem.attack_target.value()
+    }
+
+    /// A player leaving the level must not hand their anger or attack
+    /// target to `selected`, whoever the warden can see now.
+    fn release_absent_player(&mut self, selected: Option<[i32; 4]>) {
+        if let Some(uuid) = self.anger.hurt_player
+            && selected != Some(uuid)
+        {
+            let anger = self.anger.anger_of(Who::Player);
+            if anger > 0 {
+                self.anger.unloaded.insert(uuid, anger);
+                self.anger.clear(Who::Player);
+            }
+            if self.target() == Some(Who::Player) {
+                self.brain.mem.attack_target.clear();
+            }
+            if self.brain.mem.roar_target.value() == Some(Who::Player) {
+                self.brain.mem.roar_target.clear();
+            }
+            self.anger.hurt_player = None;
+        }
     }
 }
 
@@ -472,6 +498,16 @@ pub(super) fn increase_anger(
         return;
     }
     warden_brain::set_dig_cooldown(m);
+    // `AngerManagement` keys a suspect by its entity, so a player keeps their
+    // own UUID in the save whatever raised the anger: a hit, a vibration, a
+    // projectile or a push.
+    if who == Who::Player
+        && let Some(st) = m.extra.warden.as_mut()
+    {
+        let selected = w.selected_player().map(|p| p.uuid);
+        st.release_absent_player(selected);
+        st.anger.hurt_player = selected;
+    }
     // `getTarget() instanceof Player` in vanilla: the validated target.
     let maybe_switch = valid_brain_target(m, w) != Some(Who::Player);
     let Some(st) = m.extra.warden.as_mut() else {
@@ -544,24 +580,7 @@ fn handle_hurt(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
         return;
     };
     let selected = w.selected_player().map(|p| p.uuid);
-    if let Some(uuid) = st.anger.hurt_player
-        && selected != Some(uuid)
-    {
-        // A player leaving the level must not hand their anger or attack
-        // target to whoever the warden can see now.
-        let anger = st.anger.anger_of(Who::Player);
-        if anger > 0 {
-            st.anger.unloaded.insert(uuid, anger);
-            st.anger.clear(Who::Player);
-        }
-        if st.target() == Some(Who::Player) {
-            st.brain.mem.attack_target.clear();
-        }
-        if st.brain.mem.roar_target.value() == Some(Who::Player) {
-            st.brain.mem.roar_target.clear();
-        }
-        st.anger.hurt_player = None;
-    }
+    st.release_absent_player(selected);
     let hurt = std::mem::take(&mut st.hurt_by);
     let amount = AngerLevel::Angry.minimum() + ON_HURT_ANGER_BOOST;
     for (who, direct, player) in hurt {
