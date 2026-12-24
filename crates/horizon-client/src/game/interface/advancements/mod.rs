@@ -258,8 +258,11 @@ enum InventoryMenu {
 /// What `inventory_changed` last saw of a player's inventory.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct SeenInventory {
-    /// `AbstractContainerMenu.lastSlots`: a key for each slot, 0 for an empty one.
+    /// Last inventory seen by native hooks, including equipment even in a chest.
     slots: Vec<u64>,
+    /// The player menu's last four armor slots and offhand. `transferState`
+    /// copies only shared slots back from a container, leaving these untouched.
+    equipment: [u64; 5],
     /// The window of the open container menu, `None` for the player's own.
     menu: Option<InventoryMenu>,
 }
@@ -2135,7 +2138,15 @@ impl Game<'_> {
             let differs = last[i] != key;
             last[i] = key;
             heard |= differs;
-            if differs || opened && i < self.inventory.len() && key != 0 {
+            let slot_changed = if i < self.inventory.len() {
+                if opened { key != 0 } else { differs }
+            } else if seen.menu.is_none() {
+                let previous = &mut seen.equipment[i - self.inventory.len()];
+                std::mem::replace(previous, key) != key
+            } else {
+                false
+            };
+            if slot_changed {
                 changed.push(i);
             }
         }

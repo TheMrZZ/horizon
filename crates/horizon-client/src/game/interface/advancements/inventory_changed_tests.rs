@@ -81,6 +81,7 @@ fn a_changed_inventory_is_heard_once_with_its_41_slots_isolated() {
                 assert_eq!(added[0].1[4], Some(("minecraft:diamond".into(), 3)));
 
                 // Armour feet to head (36..40), the off hand at 40.
+                game.container = Some((1, 64, 1));
                 game.armor[3] = Some(ItemStack::new("minecraft:iron_boots", 1));
                 game.armor[0] = Some(ItemStack::new("minecraft:iron_helmet", 1));
                 game.offhand = Some(ItemStack::new("minecraft:shield", 1));
@@ -92,6 +93,10 @@ fn a_changed_inventory_is_heard_once_with_its_41_slots_isolated() {
                 assert_eq!(slots[39], Some(("minecraft:iron_helmet".into(), 1)));
                 assert_eq!(slots[40], Some(("minecraft:shield".into(), 1)));
                 assert_eq!(slots[4], Some(("minecraft:diamond".into(), 3)));
+
+                game.container = None;
+                game.check_inventory_trigger();
+                assert!(heard().is_empty(), "closing must not repeat the mod event");
 
                 // A count change is a change.
                 game.inventory[4].as_mut().unwrap().count = 1;
@@ -280,5 +285,25 @@ fn a_single_item_criterion_looks_at_the_changed_slot_only() {
             game.adv.progress.has(TWO, "c"),
             "the emerald slot was added"
         );
+
+        // The chest cannot report an offhand change. The player inventory
+        // compares against its old stack on the next broadcast after close.
+        game.offhand = Some(ItemStack::new("minecraft:diamond", 2));
+        game.check_inventory_trigger();
+        assert!(!game.adv.progress.has(ONE, "c"));
+        game.container = None;
+        game.check_inventory_trigger();
+        assert!(game.adv.progress.has(ONE, "c"));
+
+        // A change undone before close never reaches the listener.
+        game.adv.progress = Default::default();
+        game.container = Some((1, 64, 1));
+        game.offhand = None;
+        game.check_inventory_trigger();
+        game.offhand = Some(ItemStack::new("minecraft:diamond", 2));
+        game.check_inventory_trigger();
+        game.container = None;
+        game.check_inventory_trigger();
+        assert!(!game.adv.progress.has(ONE, "c"));
     });
 }
