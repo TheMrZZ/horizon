@@ -661,7 +661,13 @@ impl Game<'_> {
             .guests
             .iter()
             .find(|g| g.uuid == owner)
-            .is_none_or(|g| g.seen_credits)
+            .map(|g| g.seen_credits)
+            .or_else(|| {
+                host.hub
+                    .roster_other_place(None, Some(owner))
+                    .map(|(_, _, place)| place.seen_credits)
+            })
+            .unwrap_or(true)
     }
     /// The plan of an item or mob going through the portal block at `entry`:
     /// an End portal's fixed destination, else the Nether portal's.
@@ -3087,6 +3093,16 @@ mod tests {
             assert_eq!(
                 game.portals.arrivals.last().unwrap().plan.dim,
                 Dim::Overworld
+            );
+            // The owner can be playing in another region when the pearl reaches the portal.
+            let hub = &mut game.lan.as_mut().unwrap().hub;
+            hub.update_guest(12, |g| g.seen_credits = false);
+            hub.publish_roster();
+            let index = hub.guests.iter().position(|g| g.conn == 12).unwrap();
+            hub.guests.remove(index);
+            assert!(
+                !throw(game, 504),
+                "the owner in another region has not seen the credits"
             );
         });
     }

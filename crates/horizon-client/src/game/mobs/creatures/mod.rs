@@ -6229,7 +6229,7 @@ impl Game<'_> {
         here.owner = None;
         here.guest = None;
         self.projectile_hit(&here, hit)?;
-        self.send_far_pearl(uuid, p.previous);
+        self.send_far_pearl(uuid, p.previous, self.pearl_portal_cooldown(p.id) > 0);
         Ok(())
     }
     /// `projectile_hit` for a projectile the guest `conn` shot, run as them;
