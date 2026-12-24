@@ -649,7 +649,9 @@ impl Game<'_> {
             .creatures
             .projectiles
             .iter()
-            .find(|p| p.id == id && p.kind == horizon_client::projectiles::ProjectileKind::EnderPearl)
+            .find(|p| {
+                p.id == id && p.kind == horizon_client::projectiles::ProjectileKind::EnderPearl
+            })
             .and_then(|p| p.owner_uuid);
         let Some((owner, host)) = owner.zip(self.lan.as_ref()) else {
             return true;
