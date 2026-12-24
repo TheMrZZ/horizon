@@ -1988,17 +1988,10 @@ fn apply_entity_write(
                 && m.species() != Species::Wither
                 && m.can_be_affected(id)
             {
-                m.extra.effects.push(crate::mobs::StoredEffect {
-                    id,
-                    duration,
-                    amplifier: i32::from(amplifier),
-                    registry_index: mod_api::__private::effect_index(effect),
-                    show_icon: true,
-                    pass_slot: None,
-                });
-                m.bump_effects_revision();
-                // LivingEntity.onEffectAdded.
-                super::finalize::add_effect_modifiers(m, id, i32::from(amplifier));
+                let mut incoming =
+                    crate::effects::EffectInstance::new(id, duration, i32::from(amplifier));
+                incoming.registry_index = mod_api::__private::effect_index(effect);
+                m.add_effect_instance(id, incoming);
             }
         }
     }

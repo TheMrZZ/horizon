@@ -276,7 +276,9 @@ impl Game<'_> {
             let (effect, amplifier) = (effect.id, effect.amplifier);
             for (attribute, id, amount, op) in effects::effect_modifiers(effect) {
                 // The live map has these (`finalize::add_effect_modifiers`).
-                if Attr::ALL.iter().any(|a| a.id() == attribute) {
+                if (Attr::ALL.into_iter().find(|a| a.id() == attribute))
+                    .is_some_and(|a| finalize::takes_effect_modifier(m, a))
+                {
                     continue;
                 }
                 let Some(a) = self.synced_attribute(kind, attribute) else {

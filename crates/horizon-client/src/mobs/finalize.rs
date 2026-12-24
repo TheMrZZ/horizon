@@ -747,7 +747,7 @@ fn effect_modifiers(
 /// `AttributeMap.getInstance` is not null: the type's supplier has the attribute.
 /// `LivingEntity.createLivingAttributes` and `Mob.createMobAttributes` give every mob
 /// the others. A sulfur cube's armor is in its own map, not in this store.
-fn takes_effect_modifier(m: &Mob, a: Attr) -> bool {
+pub fn takes_effect_modifier(m: &Mob, a: Attr) -> bool {
     match a {
         Attr::AttackDamage | Attr::FlyingSpeed | Attr::SpawnReinforcements => {
             default_value(m, a).is_some()
@@ -776,6 +776,10 @@ pub fn add_effect_modifiers(m: &mut Mob, effect: &str, amplifier: i32) {
         });
         effect_modifier_written(m, a, id, Some((amount, op)));
     }
+}
+/// Whether the mob stores a modifier of `effect`.
+pub fn has_effect_modifier(m: &Mob, effect: &str) -> bool {
+    effect_modifiers(effect, 0).any(|(a, id, _, _)| has_modifier(m, a, id))
 }
 /// `MobEffect.removeAttributeModifiers`, for `LivingEntity.onEffectsRemoved`. The
 /// attribute's instance stays, as `AttributeMap.getInstance` made it.

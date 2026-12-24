@@ -5405,7 +5405,11 @@ impl Mob {
         if self.extra.sprinting {
             v *= 1.0 + f64::from(0.3f32);
         }
-        v * finalize::effect_speed_factor(self)
+        // `AttributeInstance.calculateValue` ends with `RangedAttribute.sanitizeValue`.
+        self.kind.attribute_bounds.sanitize(
+            finalize::Attr::MovementSpeed,
+            v * finalize::effect_speed_factor(self),
+        )
     }
     pub fn has_effect(&self, effect: &str) -> bool {
         self.extra.effects.iter().any(|e| e.id == effect)

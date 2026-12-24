@@ -4937,7 +4937,15 @@ impl SaveDir {
         let stored = (read.as_ref().ok()).and_then(|root| root.as_ref()?.tag.get("Entities"));
         let entities = if let Some(Tag::List(list)) = stored {
             self.note_entity_record(x, z, !list.is_empty());
-            list.clone()
+            let mut list = list.clone();
+            let marked = (read.as_ref().ok())
+                .and_then(|root| root.as_ref()?.tag.get(EFFECT_MODIFIERS_SAVED))
+                .is_some();
+            if !marked {
+                list.iter_mut()
+                    .for_each(crate::entity_nbt::mark_effects_without_modifiers);
+            }
+            list
         } else {
             let error = match self.entity_record_is_damaged(x, z) {
                 Ok(true) => None,
@@ -5369,6 +5377,7 @@ impl SaveDir {
                                 ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
                                 ("Position", Tag::IntArray(vec![x, z])),
                                 ("Entities", Tag::List(entities)),
+                                (EFFECT_MODIFIERS_SAVED, Tag::Byte(1)),
                             ]),
                         }),
                     ),
@@ -5519,6 +5528,9 @@ pub use horizon_world::world_storage::{
     has_conversion_journal, is_native as is_native_world, is_native_store_dir, is_own_native_store,
     require_no_conversion_journal, store_dir_kind,
 };
+/// On an entity record: its mobs saved the modifiers of their effects in `attributes`.
+/// Earlier builds saved the effects alone, so a record without it gets them on load.
+const EFFECT_MODIFIERS_SAVED: &str = "horizon:effect_modifiers_saved";
 const NATIVE_GUARD_SERIES: &str = "horizon:native";
 const NATIVE_GUARD_VERSION: i32 = 0;
 const NATIVE_INITIALIZING: &str = "HorizonNativeInitializing";

@@ -27,6 +27,7 @@ mod mob_death;
 mod refs;
 mod saved_attributes;
 pub use refs::who_by_uuid;
+pub use saved_attributes::{EFFECTS_WITHOUT_MODIFIERS, mark_effects_without_modifiers};
 
 use {
     horizon_core::nbt::{Compound, JavaString, Tag},
@@ -2402,6 +2403,8 @@ fn mob_from_nbt_at(
                     || !Attr::ALL.iter().any(|a| a.id() == id))
         });
     }
+    // Before Health: an earlier build saved the hearts of a Health Boost with it.
+    saved_attributes::restore_effect_modifiers(&mut m, tag);
     m.health = float(tag.get("Health")).map_or(m.attrs.max_health, |h| h as f32);
     // setHealth clamps it to the max health the save left, before anything
     // later in the load (a wolf's taming) changes that.
