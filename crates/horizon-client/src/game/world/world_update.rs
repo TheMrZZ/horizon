@@ -112,8 +112,8 @@ impl Game<'_> {
                         Some(id) => ("!", id),
                         None => ("", &*key),
                     };
-                    let namespace = if id.contains(':') { "" } else { "minecraft:" };
-                    kept.contains_key(&format!("{removal}{namespace}{id}").as_str().into())
+                    let id = horizon_world::datafix::dynamic::namespaced(id);
+                    kept.contains_key(&format!("{removal}{id}").as_str().into())
                 });
             }
             return true;
@@ -140,11 +140,11 @@ impl Game<'_> {
             else {
                 continue;
             };
-            for tag in &saved.block_entities {
+            for (index, tag) in saved.block_entities.iter().enumerate() {
                 if tag.get("id") == Some(&Tag::String("minecraft:decorated_pot".into())) {
                     let mut pot = tag.clone();
                     if self.clean_saved_stack(&mut pot, "item") {
-                        pots.push((super::persist::block_entity_pos(tag), pot));
+                        pots.push(((x, z), index, pot));
                     }
                 }
             }
@@ -160,8 +160,13 @@ impl Game<'_> {
                 }
             }
         }
-        for (at, pot) in pots {
-            super::spill::put_saved_entity(&mut self.world, at, pot);
+        // The saved lists have not changed since the scan. Keep each entry in its
+        // original chunk and slot, regardless of how its coordinates were encoded.
+        for (key, index, pot) in pots {
+            self.world.chunks.mutate_chunk(key, |chunk| {
+                let saved = Arc::make_mut(chunk).saved.as_mut().unwrap();
+                Arc::make_mut(saved).block_entities[index] = pot;
+            });
         }
     }
     pub(super) fn clear_lod(&mut self) {

@@ -329,16 +329,18 @@ mod saved_stack_tests {
                 Some(&parse(r#"{"minecraft:custom_data":{keep:881}}"#))
             );
             // The tracked identity of a stack inside the pot's stack stays with it.
-            let mut pot = parse(
-                r#"{item:{id:"minecraft:shulker_box",count:1,components:{max_stack_size:1,"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:1,"horizon:stack_id":77L}}]}}}"#,
-            );
-            assert!(game.clean_saved_stack(&mut pot, "item"));
-            assert_eq!(
-                pot.get("item").and_then(|item| item.get("components")),
-                Some(&parse(
-                    r#"{"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:1,"horizon:stack_id":77L}}]}"#
-                ))
-            );
+            for key in ["minecraft:container", ":container"] {
+                let container =
+                    r#"[{slot:0,item:{id:"minecraft:diamond",count:1,"horizon:stack_id":77L}}]"#;
+                let mut pot = parse(&format!(
+                    r#"{{item:{{id:"minecraft:shulker_box",count:1,components:{{max_stack_size:1,"{key}":{container}}}}}}}"#
+                ));
+                assert!(game.clean_saved_stack(&mut pot, "item"));
+                assert_eq!(
+                    pot.get("item").and_then(|item| item.get("components")),
+                    Some(&parse(&format!(r#"{{"{key}":{container}}}"#)))
+                );
+            }
         });
     }
 
@@ -361,6 +363,12 @@ mod saved_stack_tests {
                 r#"{id:"minecraft:decorated_pot",x:1,y:64,z:1,item:{id:"minecraft:stone",count:2,components:{"minecraft:max_stack_size":64,"minecraft:custom_data":{keep:881}}}}"#,
             );
             super::spill::put_saved_entity(&mut game.world, [1, 64, 1], saved);
+            // The second record belongs to this list even with a stale saved x.
+            assert!(game.run_command("setblock 2 64 1 minecraft:decorated_pot"));
+            let second = parse(
+                r#"{id:"minecraft:decorated_pot",x:18s,y:64,z:1,item:{id:"minecraft:stone",count:3,components:{max_stack_size:64}}}"#,
+            );
+            super::spill::put_saved_entity(&mut game.world, [2, 64, 1], second);
             game.world.loaded_chunks = vec![(0, 0, false)];
             game.clean_loaded_stacks();
             let chunk = &game.world.chunks[&(0, 0)];
@@ -369,6 +377,11 @@ mod saved_stack_tests {
             let Some(horizon_core::nbt::Tag::List(pots)) = root.tag.get("block_entities") else {
                 panic!("the chunk keeps its block entities");
             };
+            assert_eq!(pots.len(), 2);
+            assert_eq!(
+                pots[1].get("item"),
+                Some(&parse(r#"{id:"minecraft:stone",count:3}"#))
+            );
             assert_eq!(
                 pots[0].get("item").and_then(|item| item.get("components")),
                 Some(&parse(r#"{"minecraft:custom_data":{keep:881}}"#))
