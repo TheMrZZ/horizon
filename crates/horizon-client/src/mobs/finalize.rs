@@ -823,7 +823,7 @@ fn is_effect_speed(x: &Modifier) -> bool {
         )
 }
 /// The factor of the stored Speed and Slowness modifiers, which `attrs.speed` leaves out:
-/// `Mob::movement_speed` applies it after the amounts it adds to the base (Soul Speed, a
+/// [`Mob::movement_speed`] applies it after the amounts it adds to the base (Soul Speed, a
 /// drinking witch), in `AttributeInstance.calculateValue`'s order.
 pub fn effect_speed_factor(m: &Mob) -> f64 {
     m.extra.attributes.as_deref().map_or(1.0, |s| {
