@@ -65,12 +65,18 @@ impl Game<'_> {
         cart: Option<&super::minecarts::Minecart>,
         removed_y: Option<f64>,
     ) {
-        let Some((stand, vehicle)) = self
-            .armor_stands
-            .iter()
-            .find(|stand| stand.id == id)
-            .and_then(|stand| Some((stand, stand.vehicle?)))
-        else {
+        let vehicle_of = |game: &Self| {
+            let stand = game.armor_stands.iter().find(|stand| stand.id == id)?;
+            stand.vehicle
+        };
+        let Some(vehicle) = vehicle_of(self) else {
+            return;
+        };
+        // A mod can keep the stand on, or move it while it hears of this.
+        if !self.native_mob_may_ride(id, vehicle, false) || vehicle_of(self) != Some(vehicle) {
+            return;
+        }
+        let Some(stand) = self.armor_stands.iter().find(|stand| stand.id == id) else {
             return;
         };
         let removed_y = removed_y.or_else(|| {
@@ -105,7 +111,8 @@ impl Game<'_> {
             stand.position = at;
             stand.previous = at;
         }
-        self.snap_mob_passengers(id);
+        // `Entity.teleportTo` takes the stand's own passengers along.
+        self.position_stand_riders(&[id]);
     }
 
     /// The height of a vehicle that is removed but still has passengers.

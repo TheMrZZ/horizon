@@ -66,6 +66,10 @@ impl Game<'_> {
                 .general_row(id)
                 .filter(|_| !self.persist.removals.contains(&t))
                 .and_then(|row| row.mount),
+            Target::Stand(id) => {
+                let stand = self.armor_stands.iter().find(|stand| stand.id == id)?;
+                stand.vehicle
+            }
             _ => None,
         }
     }
@@ -184,7 +188,8 @@ impl Game<'_> {
             root = vehicle;
             next = self
                 .native_vehicle_id(Target::Mob(vehicle))
-                .or_else(|| self.native_vehicle_id(Target::General(vehicle)));
+                .or_else(|| self.native_vehicle_id(Target::General(vehicle)))
+                .or_else(|| self.native_vehicle_id(Target::Stand(vehicle)));
         }
         None
     }
@@ -697,7 +702,8 @@ impl Game<'_> {
             }
             current = self
                 .native_vehicle_id(Target::Mob(id))
-                .or_else(|| self.native_vehicle_id(Target::General(id)));
+                .or_else(|| self.native_vehicle_id(Target::General(id)))
+                .or_else(|| self.native_vehicle_id(Target::Stand(id)));
         }
         if current.is_some() || self.general_stack_too_deep(rider, vehicle) {
             return None;

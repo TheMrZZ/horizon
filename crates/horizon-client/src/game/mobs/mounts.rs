@@ -931,6 +931,7 @@ impl Game<'_> {
         if let Some(cart) = cart.or_else(|| self.cart_object(vehicle)) {
             let (at, _) = horizon_gameplay::vehicle_teleport::cart_dismount(
                 cart,
+                self.minecart_improvements(),
                 f64::from(width),
                 f64::from(height),
                 |pos| self.block_collision_shape(pos),
