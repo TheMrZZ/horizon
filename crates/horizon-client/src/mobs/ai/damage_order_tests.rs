@@ -353,7 +353,7 @@ fn a_block_callbacks_stronger_effect_gives_the_weaker_ones_modifier_back() {
     use crate::mobs::finalize::{Attr, modifier_amount};
     let ran = crate::mobs::world::with_built_test_world(
         &[],
-        |world, registry| floor_chunks(world, registry),
+        floor_chunks,
         |w, types| {
             let mut m = mob_with_seed(types, 6, "minecraft:zombie", Vec3::new(0.5, 64.0, 0.5), 1);
             mod_api::__private::resolve_effects(["minecraft:speed"], |id| {
