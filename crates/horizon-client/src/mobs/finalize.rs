@@ -948,6 +948,17 @@ fn compute_replacing(
     extra: &[(f64, Op)],
     replaced: &[(String, f64, Op)],
 ) -> f64 {
+    let result = compute_unbounded(m, a, with_transient, extra, replaced);
+    m.kind.attribute_bounds.sanitize(a, result)
+}
+/// `AttributeInstance.calculateValue` before `Attribute.sanitizeValue`.
+fn compute_unbounded(
+    m: &Mob,
+    a: Attr,
+    with_transient: bool,
+    extra: &[(f64, Op)],
+    replaced: &[(String, f64, Op)],
+) -> f64 {
     let mut base = base_value(m, a);
     let empty = Vec::new();
     let mods = m.extra.attributes.as_ref().map_or(&empty, |s| &s.modifiers);
@@ -986,7 +997,7 @@ fn compute_replacing(
             result *= 1.0 + amount;
         }
     }
-    m.kind.attribute_bounds.sanitize(a, result)
+    result
 }
 /// Copies the attribute values into the fields the game reads.
 fn refresh(m: &mut Mob, a: Attr) {
@@ -999,7 +1010,9 @@ fn refresh(m: &mut Mob, a: Attr) {
                 s.max_health_dirty = true;
             }
         }
-        Attr::MovementSpeed => m.attrs.speed = base_with_modifiers(m, a),
+        // Without the baby modifier (`speed_bonus`) and Speed and Slowness
+        // ([`effect_speed_factor`]): `Mob::movement_speed` applies them, then the bounds.
+        Attr::MovementSpeed => m.attrs.speed = compute_unbounded(m, a, false, &[], &[]),
         Attr::FollowRange => {
             m.attrs.follow_range = value(m, a);
             m.update_max_visited_nodes();
@@ -1010,12 +1023,6 @@ fn refresh(m: &mut Mob, a: Attr) {
         Attr::JumpStrength => m.attrs.jump_strength = value(m, a),
         Attr::Armor | Attr::BurningTime | Attr::FlyingSpeed => {}
     }
-}
-/// The value without the transient baby modifier (`speed_bonus` applies
-/// that one to movement speed) and without Speed and Slowness
-/// ([`effect_speed_factor`]).
-fn base_with_modifiers(m: &Mob, a: Attr) -> f64 {
-    compute(m, a, false, &[])
 }
 /// `AttributeInstance.setBaseValue`.
 pub fn set_base(m: &mut Mob, a: Attr, v: f64) {
@@ -1186,7 +1193,7 @@ pub fn max_health(m: &Mob) -> f32 {
 /// modifier included. The cached maximum counts too, for the mobs that write
 /// theirs outside the attribute model.
 pub fn loaded_max_health(m: &Mob) -> f32 {
-    (base_with_modifiers(m, Attr::MaxHealth) as f32).max(m.attrs.max_health)
+    (compute(m, Attr::MaxHealth, false, &[]) as f32).max(m.attrs.max_health)
 }
 /// `LivingEntity.onAttributeUpdated(MAX_HEALTH)` after a Health Boost
 /// change: the cached maximum follows the attribute model again, and Health
@@ -3470,6 +3477,38 @@ mod tests {
         let wide = mob(&catalog(1e6));
         assert_eq!(value(&wide, Attr::MaxHealth), 5000.0);
         assert_eq!(wide.attrs.max_health, 5000.0);
+    }
+
+    /// Vanilla 26.4.1 reads 1024 for both (`effect_over_the_maximum` and
+    /// `effect_under_a_total_over_the_maximum` of tools/test_mob_attribute_nbt_parity.py).
+    #[test]
+    fn a_mobs_speed_is_bounded_after_every_multiplier() {
+        let bits = |v: f64| format!("{:016x}", v.to_bits());
+        let catalog = horizon_world::attributes::entity::Catalog::from_json(&serde_json::json!({
+            "data_version": horizon_world::DATA_VERSION,
+            "attributes": [
+                {"id": "minecraft:movement_speed", "default": bits(0.7), "min": bits(0.0), "max": bits(1024.0), "syncable": true},
+            ],
+            "entities": {},
+        }))
+        .unwrap();
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.attribute_bounds = AttrBounds::of(&catalog);
+        let mut m = Mob::new(1, Arc::new(kind), horizon_core::geometry::Vec3::ZERO, 0.0);
+        set_base(&mut m, Attr::MovementSpeed, 1024.0);
+        m.add_effect("minecraft:speed", 600, 1);
+        assert_eq!(m.movement_speed(), 1024.0);
+        m.retain_effects(|_| false);
+        add_modifier(
+            &mut m,
+            Attr::MovementSpeed,
+            "test:total",
+            1.0,
+            Op::AddMultipliedTotal,
+        );
+        m.add_effect("minecraft:slowness", 600, 0);
+        assert_eq!(value(&m, Attr::MovementSpeed), 1024.0);
+        assert_eq!(m.movement_speed(), 1024.0);
     }
 
     #[test]

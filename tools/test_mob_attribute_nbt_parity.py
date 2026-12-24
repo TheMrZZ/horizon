@@ -22,14 +22,14 @@ POS = 'Pos:[0.0d,64.0d,0.0d],Motion:[0.0d,0.0d,0.0d],Rotation:[0.0f,0.0f]'
 BONUS = '{id:"test:bonus",amount:0.5d,operation:"add_multiplied_base"}'
 
 
-def case(name, entity, attributes, equip=None, then=None, read=(), extra='', game_time=0, effects=()):
+def case(name, entity, attributes, equip=None, then=None, read=(), extra='', game_time=0, effects=(), walk=False):
     snbt = f'{{id:"{entity}",{POS},Health:20.0f'
     if attributes:
         snbt += f',attributes:[{",".join(attributes)}]'
     if extra:
         snbt += f',{extra}'
     return dict(name=name, entity=entity, snbt=snbt + '}', equip=equip or {}, then=then or {}, read=list(read),
-                game_time=game_time, effects=list(effects))
+                game_time=game_time, effects=list(effects), walk=walk)
 
 
 def give(effect, amplifier=0, duration=600):
@@ -122,7 +122,11 @@ CASES = [
     case('effect_loaded_alone', ZOMBIE, [], read=[SPEED],
          extra='active_effects:[{id:"minecraft:speed",amplifier:1b,duration:600}]'),
     case('effect_over_the_maximum', ZOMBIE, [f'{{id:"{SPEED}",base:1024.0d}}'], read=[SPEED],
-         effects=[give('speed', 1)]),
+         effects=[give('speed', 1)], walk=True),
+    # The bounds apply after every multiplier: 2048 slowed is still over the maximum.
+    case('effect_under_a_total_over_the_maximum', ZOMBIE, [
+        f'{{id:"{SPEED}",base:1024.0d,modifiers:[{{id:"test:total",amount:1.0d,operation:"add_multiplied_total"}}]}}',
+    ], read=[SPEED], effects=[give('slowness')], walk=True),
 ]
 
 

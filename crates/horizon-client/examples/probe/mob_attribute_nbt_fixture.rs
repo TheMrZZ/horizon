@@ -210,7 +210,12 @@ pub fn main() -> horizon_client::Result<()> {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|n| read(&mob.extra.live, &catalog, entity, n, seed(&mob)))
+                .map(|n| {
+                    let (value, base) = read(&mob.extra.live, &catalog, entity, n, seed(&mob))?;
+                    // The speed the mob walks at, which is computed apart from the attribute map.
+                    let walks = case["walk"] == true && n == "minecraft:movement_speed";
+                    Some((if walks { mob.movement_speed() } else { value }, base))
+                })
                 .collect();
             (
                 reads,
