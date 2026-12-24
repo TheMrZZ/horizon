@@ -351,49 +351,44 @@ fn freezing_cramming_block_walk_and_mod_hurts_teleport_inline() {
 #[ignore = "daily"]
 fn a_block_callbacks_stronger_effect_gives_the_weaker_ones_modifier_back() {
     use crate::mobs::finalize::{Attr, modifier_amount};
-    let ran = crate::mobs::world::with_built_test_world(
-        &[],
-        floor_chunks,
-        |w, types| {
-            let mut m = mob_with_seed(types, 6, "minecraft:zombie", Vec3::new(0.5, 64.0, 0.5), 1);
-            mod_api::__private::resolve_effects(["minecraft:speed"], |id| {
-                horizon_client_core::potions::effect(id).map(|def| def.index)
-            })
-            .unwrap();
-            let speed = mod_api::__private::effect_key("minecraft:speed").unwrap();
-            let amount =
-                |m: &Mob| modifier_amount(m, Attr::MovementSpeed, "minecraft:effect.speed");
-            for (duration, amplifier) in [(200, 0), (2, 1)] {
-                let mut level = crate::health::TestLevel::new(0);
-                apply_entity_write(
-                    &mut m,
-                    w,
-                    &mut level.level(),
-                    &mut Vec::new(),
-                    mod_api::EntityWrite::AddEffect {
-                        effect: speed,
-                        duration,
-                        amplifier,
-                    },
-                );
-            }
-            assert_eq!(m.extra.effects.len(), 1);
-            // `AttributeTemplate.create`: 0.2f times the amplifier plus one.
-            assert_eq!(amount(&m), Some(f64::from(0.2f32) * 2.0));
-            for _ in 0..3 {
-                let mut level = crate::health::TestLevel::new(0);
-                tick_effects(
-                    &mut m,
-                    crate::test_resources::server_loop_context(),
-                    &mut level.level(),
-                    None,
-                    |_| {},
-                );
-            }
-            assert_eq!(m.extra.effects.len(), 1);
-            assert_eq!(amount(&m), Some(f64::from(0.2f32)));
-        },
-    );
+    let ran = crate::mobs::world::with_built_test_world(&[], floor_chunks, |w, types| {
+        let mut m = mob_with_seed(types, 6, "minecraft:zombie", Vec3::new(0.5, 64.0, 0.5), 1);
+        mod_api::__private::resolve_effects(["minecraft:speed"], |id| {
+            horizon_client_core::potions::effect(id).map(|def| def.index)
+        })
+        .unwrap();
+        let speed = mod_api::__private::effect_key("minecraft:speed").unwrap();
+        let amount = |m: &Mob| modifier_amount(m, Attr::MovementSpeed, "minecraft:effect.speed");
+        for (duration, amplifier) in [(200, 0), (2, 1)] {
+            let mut level = crate::health::TestLevel::new(0);
+            apply_entity_write(
+                &mut m,
+                w,
+                &mut level.level(),
+                &mut Vec::new(),
+                mod_api::EntityWrite::AddEffect {
+                    effect: speed,
+                    duration,
+                    amplifier,
+                },
+            );
+        }
+        assert_eq!(m.extra.effects.len(), 1);
+        // `AttributeTemplate.create`: 0.2f times the amplifier plus one.
+        assert_eq!(amount(&m), Some(f64::from(0.2f32) * 2.0));
+        for _ in 0..3 {
+            let mut level = crate::health::TestLevel::new(0);
+            tick_effects(
+                &mut m,
+                crate::test_resources::server_loop_context(),
+                &mut level.level(),
+                None,
+                |_| {},
+            );
+        }
+        assert_eq!(m.extra.effects.len(), 1);
+        assert_eq!(amount(&m), Some(f64::from(0.2f32)));
+    });
     assert!(ran, "vanilla data is missing");
 }
 
