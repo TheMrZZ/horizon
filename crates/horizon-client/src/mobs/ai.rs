@@ -1997,6 +1997,8 @@ fn apply_entity_write(
                     pass_slot: None,
                 });
                 m.bump_effects_revision();
+                // LivingEntity.onEffectAdded.
+                super::finalize::add_effect_modifiers(m, id, i32::from(amplifier));
             }
         }
     }
@@ -4906,6 +4908,8 @@ pub(crate) fn tick_effects(
                 m.extra.effects[pos] = super::StoredEffect::from_instance(effect, &hidden);
                 m.extra.effects[pos].pass_slot = Some(slot);
                 m.bump_effects_revision();
+                // onEffectUpdated: the promoted effect's own modifiers.
+                super::finalize::add_effect_modifiers(m, effect, hidden.amplifier);
                 if !structural_edit {
                     revision = m.effects_revision;
                 }

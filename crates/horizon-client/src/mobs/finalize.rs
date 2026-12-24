@@ -610,6 +610,9 @@ pub struct Modifier {
 pub struct Attributes {
     pub bases: Vec<(Attr, f64)>,
     pub modifiers: Vec<Modifier>,
+    /// The instances an effect's modifiers made (`AttributeMap.getInstance`):
+    /// saved with their base after the effect ends.
+    pub made: Vec<Attr>,
     /// The transient modifiers mods added: in the value and synced, never
     /// saved.
     pub transient: Vec<Modifier>,
@@ -721,21 +724,6 @@ pub fn transient(m: &Mob, a: Attr) -> Option<(f64, Op)> {
         _ => None,
     }
 }
-/// The attribute modifier one status effect grants (`MobEffect.addAttributeModifier`),
-/// scaled by the amplifier plus one; `None` when the effect does not touch `a`.
-fn effect_modifier(effect: &str, amplifier: i32, a: Attr) -> Option<(f64, Op)> {
-    let level = f64::from(amplifier + 1);
-    match (effect.trim_start_matches("minecraft:"), a) {
-        ("strength", Attr::AttackDamage) => Some((3.0 * level, Op::AddValue)),
-        ("weakness", Attr::AttackDamage) => Some((-4.0 * level, Op::AddValue)),
-        ("speed", Attr::MovementSpeed) => Some((f64::from(0.2f32) * level, Op::AddMultipliedTotal)),
-        ("slowness", Attr::MovementSpeed) => {
-            Some((f64::from(-0.15f32) * level, Op::AddMultipliedTotal))
-        }
-        ("health_boost", Attr::MaxHealth) => Some((4.0 * level, Op::AddValue)),
-        _ => None,
-    }
-}
 fn op_from_name(op: &str) -> Option<Op> {
     match op {
         "add_value" => Some(Op::AddValue),
@@ -744,25 +732,107 @@ fn op_from_name(op: &str) -> Option<Op> {
         _ => None,
     }
 }
-/// The attribute modifiers of the mob's effects (`MobEffect.addAttributeModifier`),
-/// scaled by the amplifier plus one.
-fn effect_modifiers(m: &Mob, a: Attr) -> impl Iterator<Item = (f64, Op)> + '_ {
-    let attr_id = a.id();
-    m.extra.effects.iter().flat_map(move |effect| {
-        let vanilla = effect_modifier(effect.id, effect.amplifier, a);
-        let declared = if vanilla.is_none() {
-            crate::brewing::mod_effect_modifiers(effect.id)
-        } else {
-            &[]
-        };
-        let level = f64::from(effect.amplifier + 1);
-        vanilla
-            .into_iter()
-            .chain(declared.iter().filter_map(move |m| {
-                (m.attribute == attr_id)
-                    .then(|| op_from_name(m.operation).map(|op| (m.amount * level, op)))
-                    .flatten()
-            }))
+/// The modifiers one status effect puts on the attributes this store models
+/// (`MobEffect.AttributeTemplate.create`): its amount times the amplifier plus one.
+fn effect_modifiers(
+    effect: &str,
+    amplifier: i32,
+) -> impl Iterator<Item = (Attr, &'static str, f64, Op)> {
+    let level = f64::from(amplifier + 1);
+    crate::effects::effect_modifiers(effect).filter_map(move |(attribute, id, amount, op)| {
+        let attr = Attr::ALL.into_iter().find(|a| a.id() == attribute)?;
+        Some((attr, id, amount * level, op_from_name(op)?))
+    })
+}
+/// `AttributeMap.getInstance` is not null: the type's supplier has the attribute.
+/// `LivingEntity.createLivingAttributes` and `Mob.createMobAttributes` give every mob
+/// the others. A sulfur cube's armor is in its own map, not in this store.
+fn takes_effect_modifier(m: &Mob, a: Attr) -> bool {
+    match a {
+        Attr::AttackDamage | Attr::FlyingSpeed | Attr::SpawnReinforcements => {
+            default_value(m, a).is_some()
+        }
+        Attr::Armor => m.species() != Species::SulfurCube,
+        _ => true,
+    }
+}
+/// `MobEffect.addAttributeModifiers`, for `LivingEntity.onEffectAdded` and
+/// `onEffectUpdated`: the effect's modifiers become permanent ones of the mob, which
+/// `/attribute` finds and a save keeps. An effect loaded from `active_effects` does not
+/// come here: its modifiers are in the saved `attributes`, or nowhere.
+pub fn add_effect_modifiers(m: &mut Mob, effect: &str, amplifier: i32) {
+    for (a, id, amount, op) in effect_modifiers(effect, amplifier) {
+        if !takes_effect_modifier(m, a) {
+            continue;
+        }
+        let s = m.extra.attributes.get_or_insert_default();
+        s.modifiers.retain(|x| x.attr != a || x.id != id);
+        s.transient.retain(|x| x.attr != a || x.id != id);
+        s.modifiers.push(Modifier {
+            attr: a,
+            id: id.into(),
+            amount,
+            op,
+        });
+        effect_modifier_written(m, a, id, Some((amount, op)));
+    }
+}
+/// `MobEffect.removeAttributeModifiers`, for `LivingEntity.onEffectsRemoved`. The
+/// attribute's instance stays, as `AttributeMap.getInstance` made it.
+pub fn remove_effect_modifiers(m: &mut Mob, effect: &str) {
+    for (a, id, _, _) in effect_modifiers(effect, 0) {
+        if !takes_effect_modifier(m, a) {
+            continue;
+        }
+        if let Some(s) = m.extra.attributes.as_mut() {
+            s.modifiers.retain(|x| x.attr != a || x.id != id);
+            s.transient.retain(|x| x.attr != a || x.id != id);
+        }
+        effect_modifier_written(m, a, id, None);
+    }
+}
+/// Records the instance an effect made and takes the write to the live map in place:
+/// `invalidate` would drop the gear's modifiers until the next equipment pass.
+fn effect_modifier_written(m: &mut Mob, a: Attr, id: &str, modifier: Option<(f64, Op)>) {
+    let s = m.extra.attributes.get_or_insert_default();
+    if !s.made.contains(&a) {
+        s.made.push(a);
+    }
+    m.extra.live.keep_transient(a.id(), id, None);
+    let modifier = modifier.and_then(|(amount, op)| {
+        horizon_world::attributes::Modifier::new(id, amount, operation(op)).ok()
+    });
+    m.extra.live.set_permanent(a.id(), id, modifier);
+    refresh(m, a);
+}
+fn operation(op: Op) -> horizon_world::attributes::Operation {
+    use horizon_world::attributes::Operation;
+    match op {
+        Op::AddValue => Operation::AddValue,
+        Op::AddMultipliedBase => Operation::AddMultipliedBase,
+        Op::AddMultipliedTotal => Operation::AddMultipliedTotal,
+    }
+}
+/// Speed's and Slowness's `add_multiplied_total` modifiers, stored under their own ids.
+fn is_effect_speed(x: &Modifier) -> bool {
+    x.attr == Attr::MovementSpeed
+        && x.op == Op::AddMultipliedTotal
+        && matches!(
+            &*x.id,
+            "minecraft:effect.speed" | "minecraft:effect.slowness"
+        )
+}
+/// The factor of the stored Speed and Slowness modifiers, which `attrs.speed` leaves out:
+/// `Mob::movement_speed` applies it after the amounts it adds to the base (Soul Speed, a
+/// drinking witch), in `AttributeInstance.calculateValue`'s order.
+pub fn effect_speed_factor(m: &Mob) -> f64 {
+    m.extra.attributes.as_deref().map_or(1.0, |s| {
+        s.modifiers
+            .iter()
+            .chain(&s.transient)
+            .filter(|x| is_effect_speed(x))
+            .fold(1.0, |v, x| v * (1.0 + x.amount))
+            .max(0.0)
     })
 }
 /// `AttributeInstance.getValue`: the base, then the modifiers by operation.
@@ -880,6 +950,7 @@ fn compute_replacing(
     let mut ops: Vec<(f64, Op)> = mods
         .iter()
         .filter(|x| x.attr == a && !replaced.iter().any(|(id, _, _)| *id == x.id))
+        .filter(|x| with_transient || !is_effect_speed(x))
         .map(|x| (x.amount, x.op))
         .collect();
     if let Some(s) = m.extra.attributes.as_deref() {
@@ -887,12 +958,12 @@ fn compute_replacing(
             s.transient
                 .iter()
                 .filter(|x| x.attr == a)
+                .filter(|x| with_transient || !is_effect_speed(x))
                 .map(|x| (x.amount, x.op)),
         );
     }
     if with_transient {
         ops.extend(transient(m, a));
-        ops.extend(effect_modifiers(m, a));
     }
     ops.extend(extra.iter().copied());
     for (amount, op) in &ops {
@@ -937,7 +1008,8 @@ fn refresh(m: &mut Mob, a: Attr) {
     }
 }
 /// The value without the transient baby modifier (`speed_bonus` applies
-/// that one to movement speed).
+/// that one to movement speed) and without Speed and Slowness
+/// ([`effect_speed_factor`]).
 fn base_with_modifiers(m: &Mob, a: Attr) -> f64 {
     compute(m, a, false, &[])
 }
@@ -1017,12 +1089,7 @@ pub fn add_transient_modifier(m: &mut Mob, a: Attr, id: &str, amount: f64, op: O
     });
     // The live map is built from the saved record, so it keeps the modifier
     // itself for the next build.
-    let operation = match op {
-        Op::AddValue => horizon_world::attributes::Operation::AddValue,
-        Op::AddMultipliedBase => horizon_world::attributes::Operation::AddMultipliedBase,
-        Op::AddMultipliedTotal => horizon_world::attributes::Operation::AddMultipliedTotal,
-    };
-    let modifier = horizon_world::attributes::Modifier::new(id, amount, operation).ok();
+    let modifier = horizon_world::attributes::Modifier::new(id, amount, operation(op)).ok();
     m.extra.live.keep_transient(a.id(), id, modifier);
     m.extra.live.invalidate();
     refresh(m, a);
@@ -1111,17 +1178,11 @@ pub fn max_health(m: &Mob) -> f32 {
     value(m, Attr::MaxHealth) as f32
 }
 /// The max health `LivingEntity.readAdditionalSaveData` clamps the saved
-/// Health to: the attribute as the save left it. Vanilla reads Health before
-/// a saved Health Boost adds its modifier back, so the boost doesn't count.
-/// The cached maximum counts too when no boost is in it, for the mobs that
-/// write theirs outside the attribute model.
+/// Health to: the attribute as the save left it, a Health Boost's stored
+/// modifier included. The cached maximum counts too, for the mobs that write
+/// theirs outside the attribute model.
 pub fn loaded_max_health(m: &Mob) -> f32 {
-    let saved = base_with_modifiers(m, Attr::MaxHealth) as f32;
-    if effect_modifiers(m, Attr::MaxHealth).next().is_some() {
-        saved
-    } else {
-        saved.max(m.attrs.max_health)
-    }
+    (base_with_modifiers(m, Attr::MaxHealth) as f32).max(m.attrs.max_health)
 }
 /// `LivingEntity.onAttributeUpdated(MAX_HEALTH)` after a Health Boost
 /// change: the cached maximum follows the attribute model again, and Health
@@ -3813,6 +3874,11 @@ mod tests {
     #[test]
     fn weakness_slowness_and_health_boost_carry_attribute_modifiers() {
         let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let effect_modifier = |effect: &str, amplifier: i32, attr: Attr| {
+            effect_modifiers(effect, amplifier)
+                .find(|(a, ..)| *a == attr)
+                .map(|(_, _, amount, op)| (amount, op))
+        };
         let modifier = |effect: &str, amplifier: i32, attr: Attr| {
             effect_modifier(effect, amplifier, attr).expect("the effect should carry a modifier")
         };
@@ -3867,7 +3933,7 @@ mod tests {
         mob.add_effect(bind_id, 20, 1);
         assert!(close(value(&mob, Attr::MovementSpeed), 0.5 * (1.0 - 0.4)));
 
-        mob.extra.effects.clear();
+        mob.retain_effects(|_| false);
         assert!(close(value(&mob, Attr::MovementSpeed), 0.5));
 
         // Player attribute path (`PlayerEffects::modifiers` + `living_attributes::set_modifier`).

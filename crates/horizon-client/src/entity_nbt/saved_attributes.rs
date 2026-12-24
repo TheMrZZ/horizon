@@ -82,6 +82,7 @@ mod saved_attribute_modifier_tests {
         let mut zombie = (*kind()).clone();
         zombie.id = "minecraft:zombie".into();
         zombie.species = Species::Zombie;
+        zombie.speed = 0.23;
         // The zombie's registered defaults.
         zombie.attributes = Arc::new(
             [
@@ -106,6 +107,52 @@ mod saved_attribute_modifier_tests {
         );
         let tag = horizon_core::nbt::parse_snbt(&snbt).unwrap().0;
         mob_from_nbt(&tag, &types(), 1, None).unwrap()
+    }
+    /// #13783: `LivingEntity.onEffectAdded` stores an effect's modifier, a loaded
+    /// `active_effects` adds none, and the instance stays after the effect. The numbers
+    /// are vanilla 26.4.1's answers to `/attribute` and `/data get entity`.
+    #[test]
+    fn a_given_effect_stores_its_modifier_and_a_loaded_one_does_not() {
+        let speed = |m: &Mob| finalize::value(m, Attr::MovementSpeed);
+        let saved = |m: &Mob| {
+            let tag = mob_to_nbt(m, [1, 2, 3, 4], None, None, |_| None);
+            let Some(Tag::List(list)) = tag.get("attributes") else {
+                panic!("no attributes");
+            };
+            list.iter()
+                .find(|t| text(t.get("id")).as_deref() == Some("minecraft:movement_speed"))
+                .and_then(|t| t.get("modifiers"))
+                .cloned()
+        };
+        let loaded = load(
+            "[]",
+            r#"active_effects:[{id:"minecraft:speed",amplifier:1b,duration:-1}],"#,
+        );
+        assert_eq!((speed(&loaded), loaded.movement_speed()), (0.23, 0.23));
+        assert_eq!(saved(&loaded), None);
+
+        let mut given = load("[]", "");
+        given.add_effect("minecraft:speed", -1, 1);
+        assert_eq!(
+            finalize::modifier_amount(&given, Attr::MovementSpeed, "minecraft:effect.speed"),
+            Some(0.4000000059604645)
+        );
+        assert_eq!(speed(&given), 0.23 * 1.4000000059604645);
+        assert_eq!(given.movement_speed(), speed(&given));
+        let modifiers = horizon_core::nbt::parse_snbt(
+            r#"[{amount:0.4000000059604645d,id:"minecraft:effect.speed",operation:"add_multiplied_total"}]"#,
+        )
+        .unwrap()
+        .0;
+        assert_eq!(saved(&given), Some(modifiers));
+
+        // The saved modifier and the saved effect count once after a load.
+        let tag = mob_to_nbt(&given, [1, 2, 3, 4], None, None, |_| None);
+        let mut back = mob_from_nbt(&tag, &types(), 1, None).unwrap();
+        assert_eq!(back.movement_speed(), 0.23 * 1.4000000059604645);
+        back.retain_effects(|_| false);
+        assert_eq!((speed(&back), back.movement_speed()), (0.23, 0.23));
+        assert_eq!(saved(&back), None);
     }
     #[test]
     fn saved_modifiers_apply_by_operation_and_raise_the_loaded_health() {

@@ -1949,7 +1949,7 @@ pub fn put_live_attributes(map: &mut Compound, live: &crate::living_attributes::
     }
 }
 /// `AttributeInstance.Packed` of the attributes with a base or permanent
-/// modifier finalizeSpawn set (or a command or a load did), with their ids.
+/// modifier finalizeSpawn set (or a command, a load or an effect did), with their ids.
 pub fn attribute_entries(m: &Mob) -> Vec<(String, Tag)> {
     use crate::mobs::finalize::{self, Attr, Op};
     let Some(a) = m.extra.attributes.as_deref() else {
@@ -1974,13 +1974,16 @@ pub fn attribute_entries(m: &Mob) -> Vec<(String, Tag)> {
                 ])
             })
             .collect();
-        if modifiers.is_empty() && !a.bases.iter().any(|(b, _)| *b == attr) {
+        if modifiers.is_empty()
+            && !a.bases.iter().any(|(b, _)| *b == attr)
+            && !a.made.contains(&attr)
+        {
             continue;
         }
         let id = format!("minecraft:{}", attr.name());
         let mut entry = vec![
             ("id", string(&id)),
-            ("base", Tag::Double(finalize::base_value(m, attr).to_bits())),
+            ("base", Tag::Double(finalize::made_base(m, attr).to_bits())),
         ];
         if !modifiers.is_empty() {
             entry.push(("modifiers", Tag::List(modifiers)));
