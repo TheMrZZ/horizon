@@ -44,14 +44,15 @@ def cases(cmd, setup):
     ops += back + [ticks(40)] + setup('/setblock 4104 104 4104 end_portal')
     ops += [cmd(f'/summon ender_pearl 4104.5 105.5 4104.5 {{Owner:{PLAYER}}}'), ticks(80)] + reads(True)
     # Out of the End: theirs stays, as they never saw the credits, and one with no owner goes.
-    ops += back + [ticks(40)] + setup('/execute in the_end run fill 98 60 -2 102 60 2 stone',
-                                      '/execute in the_end run setblock 100 63 0 end_portal')
-    ops += [cmd(f'/execute in the_end run summon ender_pearl 100.5 63.4 0.5 {{NoGravity:1b,Owner:{PLAYER}}}'),
+    ops += back + [ticks(40)] + setup('/execute in the_end run fill 98 160 -2 102 160 2 stone',
+                                      '/execute in the_end run setblock 100 163 0 end_portal')
+    ops += [cmd(f'/execute in the_end run summon ender_pearl 100.5 163.4 0.5 {{NoGravity:1b,Owner:{PLAYER}}}'),
             ticks(10)] + reads(True)
-    ops += back + [cmd('/execute in the_end run summon ender_pearl 100.5 63.4 0.5 {NoGravity:1b,Tags:["lone"]}'),
+    ops += back + [cmd('/execute in the_end run summon ender_pearl 100.5 163.4 0.5 {NoGravity:1b,Tags:["lone"]}'),
                    ticks(10), cmd('/execute in the_end if entity @e[tag=lone]')]
     return ops + back + setup(
-        '/clear @s', '/fill 4088 100 4088 4110 120 4110 air', '/execute in the_end run setblock 100 63 0 air',
+        '/clear @s', '/fill 4088 100 4088 4110 120 4110 air', '/execute in the_end run setblock 100 163 0 air',
+        '/execute in the_end run fill 98 160 -2 102 160 2 air',
         '/forceload remove 4080 4080 4112 4112', '/forceload remove 0 0',
         '/execute in minecraft:the_nether run forceload remove 496 496 528 528',
         '/execute in minecraft:the_end run forceload remove 80 -20 120 20', '/gamemode creative @s',
