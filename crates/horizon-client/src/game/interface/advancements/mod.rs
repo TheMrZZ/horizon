@@ -2097,28 +2097,28 @@ impl Game<'_> {
             // unchanged ones cost a pointer comparison, not a walk through a
             // shulker box's contents, every tick.
             let key = s.as_ref().map_or(0, |s| {
-                    let components = s.extra.as_ref().map(|data| {
-                        const WAYS: usize = 4;
-                        if memo.len() < (i + 1) * WAYS {
-                            memo.resize_with((i + 1) * WAYS, Default::default);
-                        }
-                        let ways = &mut memo[i * WAYS..(i + 1) * WAYS];
-                        let at = ways
-                            .iter()
-                            .position(|(seen, _)| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(data)))
-                            .unwrap_or_else(|| {
-                                let mut c = horizon_core::fast_hash::FxHasher::default();
-                                data.hash(&mut c);
-                                ways[WAYS - 1] = (Arc::downgrade(data), c.finish());
-                                WAYS - 1
-                            });
-                        ways[..=at].rotate_right(1);
-                        ways[0].1
-                    });
-                    let mut h = horizon_core::fast_hash::FxHasher::default();
-                    (&s.item, s.count, s.damage, components).hash(&mut h);
-                    h.finish().max(1)
+                let components = s.extra.as_ref().map(|data| {
+                    const WAYS: usize = 4;
+                    if memo.len() < (i + 1) * WAYS {
+                        memo.resize_with((i + 1) * WAYS, Default::default);
+                    }
+                    let ways = &mut memo[i * WAYS..(i + 1) * WAYS];
+                    let at = ways
+                        .iter()
+                        .position(|(seen, _)| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(data)))
+                        .unwrap_or_else(|| {
+                            let mut c = horizon_core::fast_hash::FxHasher::default();
+                            data.hash(&mut c);
+                            ways[WAYS - 1] = (Arc::downgrade(data), c.finish());
+                            WAYS - 1
+                        });
+                    ways[..=at].rotate_right(1);
+                    ways[0].1
                 });
+                let mut h = horizon_core::fast_hash::FxHasher::default();
+                (&s.item, s.count, s.damage, components).hash(&mut h);
+                h.finish().max(1)
+            });
             if last.len() <= i {
                 last.push(0);
             }
