@@ -344,6 +344,24 @@ mod saved_stack_tests {
         });
     }
 
+    #[test]
+    #[ignore = "daily"]
+    fn a_pot_drops_empty_book_content_even_without_another_default() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.build_registries();
+            let parse = |snbt: &str| horizon_core::nbt::parse_snbt(snbt).unwrap().0;
+            let mut pot = parse(
+                r#"{item:{id:"minecraft:writable_book",count:1,components:{"minecraft:writable_book_content":{}}}}"#,
+            );
+            assert!(game.clean_saved_stack(&mut pot, "item"));
+            assert_eq!(
+                pot,
+                parse(r#"{item:{id:"minecraft:writable_book",count:1}}"#)
+            );
+            assert!(!game.clean_saved_stack(&mut pot, "item"));
+        });
+    }
+
     /// The same pot from a chunk on disk: the chunk's next save writes the stack
     /// as `ItemStack.CODEC` read it, though nobody used the pot.
     #[test]

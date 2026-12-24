@@ -89,36 +89,36 @@ impl Game<'_> {
         let Some(mut stack) = tag.get(key).and_then(horizon_client::save::item_from_nbt) else {
             return false;
         };
-        if horizon_client::item_data::clean_stack(&mut stack, &self.items().component_defaults)
-            && let Tag::Compound(map) = tag
-            && let Some(Tag::Compound(saved)) = map.get_mut(&key.into())
-        {
-            // Only what left the patch goes: the others stay as they were saved, with what a new
-            // encoding leaves out (the tracked identity of a stack inside this one).
-            let kept = horizon_client::save::item_to_nbt(&stack);
-            let kept = match kept.get("components") {
-                Some(Tag::Compound(kept)) => kept,
-                _ => {
-                    saved.remove(&"components".into());
-                    return true;
-                }
-            };
-            if let Some(Tag::Compound(components)) = saved.get_mut(&"components".into()) {
-                components.retain(|key, _| {
-                    let Ok(key) = key.to_string() else {
-                        return false;
-                    };
-                    let (removal, id) = match key.strip_prefix('!') {
-                        Some(id) => ("!", id),
-                        None => ("", &*key),
-                    };
-                    let id = horizon_world::datafix::dynamic::namespaced(id);
-                    kept.contains_key(&format!("{removal}{id}").as_str().into())
-                });
+        let Some(Tag::Compound(saved)) = tag.get_mut(key) else {
+            return false;
+        };
+        let Some(Tag::Compound(components)) = saved.get_mut(&"components".into()) else {
+            return false;
+        };
+        // Decoding can already omit defaults such as empty writable book content.
+        // Compare with the saved patch after both steps, retaining the original
+        // values so that nested stacks keep their tracked identities.
+        self.clean_stack(&mut stack);
+        let encoded = horizon_client::save::item_to_nbt(&stack);
+        let before = components.len();
+        if let Some(Tag::Compound(kept)) = encoded.get("components") {
+            components.retain(|key, _| {
+                let Ok(key) = key.to_string() else {
+                    return false;
+                };
+                let (removal, id) = match key.strip_prefix('!') {
+                    Some(id) => ("!", id),
+                    None => ("", &*key),
+                };
+                let id = horizon_world::datafix::dynamic::namespaced(id);
+                kept.contains_key(&format!("{removal}{id}").as_str().into())
+            });
+            if !components.is_empty() {
+                return components.len() != before;
             }
-            return true;
         }
-        false
+        saved.remove(&"components".into());
+        true
     }
     /// `ItemStack.CODEC` (`applyPatch`) on the stacks of the block entities in the
     /// chunks loaded this frame: a value equal to its item's prototype in this
