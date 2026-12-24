@@ -49,7 +49,10 @@ def cases(cmd, setup):
     ops += [cmd(f'/execute in the_end run summon ender_pearl 100.5 163.4 0.5 {{NoGravity:1b,Owner:{PLAYER}}}'),
             ticks(10)] + reads(True)
     ops += back + [cmd('/execute in the_end run summon ender_pearl 100.5 163.4 0.5 {NoGravity:1b,Tags:["lone"]}'),
-                   ticks(10), cmd('/execute in the_end if entity @e[tag=lone]')]
+                   ticks(10)]
+    # A selector with no position looks in every level.
+    ops += [cmd(f'/execute in {level} if entity @e[tag=lone,x=0,y=0,z=0,distance=..30000]')
+            for level in ('the_end', 'overworld')]
     return ops + back + setup(
         '/clear @s', '/fill 4088 100 4088 4110 120 4110 air', '/execute in the_end run setblock 100 163 0 air',
         '/execute in the_end run fill 98 160 -2 102 160 2 air',
