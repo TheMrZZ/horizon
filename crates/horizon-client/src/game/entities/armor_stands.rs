@@ -1483,7 +1483,16 @@ impl Game<'_> {
             }
             return Ok(());
         }
+        // `Entity.rideTick`: a passenger ticks from rest, then its vehicle
+        // seats it (`position_riders`). Before the mods hear of the tick: a
+        // velocity they set in it counts.
+        // A stand whose vehicle is gone rides nothing (`ServerLevel.tick`).
         let id = self.armor_stands[i].id;
+        let vehicle = self.armor_stands[i].vehicle;
+        let riding = vehicle.is_some_and(|v| self.passenger_object_present(v));
+        if riding && self.armor_stands[i].velocity != Vec3::ZERO {
+            self.armor_stands[i].velocity = Vec3::ZERO;
+        }
         let ticks = self.native_tick_pre_one(round, id, "minecraft:armor_stand");
         // The Pre hook had `&mut self` and may have added or moved an
         // obstacle: the pass's grid and rest answer predate it, so drop
@@ -1656,12 +1665,6 @@ impl Game<'_> {
         let travels = !self.armor_stands[i].marker && !self.armor_stands[i].no_gravity;
         if travels && pass.obstacles.is_none() {
             pass.obstacles = Some(self.stand_entity_collisions());
-        }
-        // `Entity.rideTick`: a passenger ticks from rest, then its vehicle
-        // seats it (`position_riders`).
-        let riding = self.armor_stands[i].vehicle.is_some();
-        if riding {
-            self.armor_stands[i].velocity = Vec3::ZERO;
         }
         // A stand whose last tick changed nothing, and whose surroundings are as they were,
         // changes nothing again: see `StandRestKey`.
