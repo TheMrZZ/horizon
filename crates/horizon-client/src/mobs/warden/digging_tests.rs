@@ -159,6 +159,15 @@ fn a_vibration_saves_the_uuid_of_the_player_who_made_it() {
             let mut seen = crate::mobs::world::test_player(Vec3::new(2.5, 64.0, 0.5));
             seen.uuid = PLAYER;
             let mut w = w.clone();
+            // A touch saves the first guest's identity without forcing the LAN
+            // player selector to ignore the second guest's incoming vibration.
+            let mut first = seen.clone();
+            first.uuid = [42; 4];
+            w.player = Some(first);
+            do_push(&mut m, &w, Who::Player, &mut Vec::new());
+            let state = m.extra.warden.as_ref().unwrap();
+            assert_eq!(state.anger.player(), Some([42; 4]));
+            assert_eq!(state.hurt_players().next(), None);
             w.player = Some(seen);
             let info = Info {
                 event: "minecraft:splash",
@@ -175,7 +184,11 @@ fn a_vibration_saves_the_uuid_of_the_player_who_made_it() {
             let Some(horizon_core::nbt::Tag::List(suspects)) = suspects else {
                 panic!("the anger is saved as a suspects list");
             };
-            assert_eq!(suspects.len(), 1);
+            assert_eq!(suspects.len(), 2);
+            assert_eq!(
+                crate::save::uuid_from_tag(suspects[1].get("uuid")),
+                Some([42; 4])
+            );
             assert_eq!(
                 crate::save::uuid_from_tag(suspects[0].get("uuid")),
                 Some(PLAYER)

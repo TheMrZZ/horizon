@@ -164,6 +164,8 @@ pub struct AngerManagement {
     anger: HashMap<Who, i32>,
     /// The player occupying the live suspect slot: `Who::Player` alone does
     /// not say which one the warden is angry at.
+    player: Option<[i32; 4]>,
+    /// A hit or the periodic anger tick bound the LAN player selector.
     hurt_player: Option<[i32; 4]>,
     /// `angerByUuid`: the suspects that are not in the level, kept by UUID so
     /// their anger goes on calming down while they are away and finds them
@@ -296,7 +298,7 @@ impl AngerManagement {
         // capping the live increment, before the next UUID scan.
         if new_suspect
             && who == Who::Player
-            && let Some(uuid) = self.hurt_player
+            && let Some(uuid) = self.player
         {
             current = current.saturating_add(self.unloaded.remove(&uuid).unwrap_or(0));
         }
@@ -331,7 +333,7 @@ impl AngerManagement {
     }
     /// The UUID of the player `Who::Player` stands for in [`Self::suspects`].
     pub fn player(&self) -> Option<[i32; 4]> {
-        self.hurt_player
+        self.player
     }
 }
 
@@ -364,7 +366,7 @@ impl Warden {
     /// A player leaving the level must not hand their anger or attack
     /// target to `selected`, whoever the warden can see now.
     fn release_absent_player(&mut self, selected: Option<[i32; 4]>) {
-        if let Some(uuid) = self.anger.hurt_player
+        if let Some(uuid) = self.anger.player
             && selected != Some(uuid)
         {
             let anger = self.anger.anger_of(Who::Player);
@@ -378,6 +380,7 @@ impl Warden {
             if self.brain.mem.roar_target.value() == Some(Who::Player) {
                 self.brain.mem.roar_target.clear();
             }
+            self.anger.player = None;
             self.anger.hurt_player = None;
         }
     }
@@ -506,7 +509,7 @@ pub(super) fn increase_anger(
     {
         let selected = w.selected_player().map(|p| p.uuid);
         st.release_absent_player(selected);
-        st.anger.hurt_player = selected;
+        st.anger.player = selected;
     }
     // `getTarget() instanceof Player` in vanilla: the validated target.
     let maybe_switch = valid_brain_target(m, w) != Some(Who::Player);
@@ -941,8 +944,10 @@ pub fn server_ai_step(
                 },
             );
             if st.anger.anger_of(Who::Player) > 0 {
-                st.anger.hurt_player = w.selected_player().map(|p| p.uuid);
+                st.anger.player = w.selected_player().map(|p| p.uuid);
+                st.anger.hurt_player = st.anger.player;
             } else if st.target() != Some(Who::Player) {
+                st.anger.player = None;
                 st.anger.hurt_player = None;
             }
             st.client_anger = st.anger.active_anger(target);
