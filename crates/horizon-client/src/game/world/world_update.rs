@@ -78,7 +78,7 @@ impl Game<'_> {
     pub(in crate::game) fn clean_stack(&self, stack: &mut horizon_client::items::ItemStack) {
         horizon_client::item_data::clean_stack(stack, &self.items().component_defaults);
     }
-    /// [`Self::clean_stack`] on the stack a saved compound keeps under `key`, for the
+    /// `ItemStack.CODEC` ([`Self::clean_stack`]) on the stack a saved compound keeps under `key`, for the
     /// holders whose compound stays the source of their next save.
     pub(in crate::game) fn clean_saved_stack(&self, tag: &mut horizon_core::nbt::Tag, key: &str) {
         use horizon_core::nbt::Tag;
