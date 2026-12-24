@@ -1245,11 +1245,10 @@ mod saved_stack_tests {
                 let tag = horizon_core::nbt::parse_snbt(&snbt).unwrap().0;
                 let target = game.spawn_entity_from_nbt(tag).expect(kind);
                 let saved = game.command_target_nbt(target).unwrap();
-                let expected = horizon_core::nbt::parse_snbt(
-                    r#"{"minecraft:custom_data":{keep:881}}"#,
-                )
-                .unwrap()
-                .0;
+                let expected =
+                    horizon_core::nbt::parse_snbt(r#"{"minecraft:custom_data":{keep:881}}"#)
+                        .unwrap()
+                        .0;
                 assert_eq!(
                     saved.get(key).and_then(|item| item.get("components")),
                     Some(&expected),

@@ -82,10 +82,7 @@ impl Game<'_> {
     /// holders whose compound stays the source of their next save.
     pub(in crate::game) fn clean_saved_stack(&self, tag: &mut horizon_core::nbt::Tag, key: &str) {
         use horizon_core::nbt::Tag;
-        let Some(mut stack) = tag
-            .get(key)
-            .and_then(horizon_client::save::item_from_nbt)
-        else {
+        let Some(mut stack) = tag.get(key).and_then(horizon_client::save::item_from_nbt) else {
             return;
         };
         if horizon_client::item_data::clean_stack(&mut stack, &self.items().component_defaults)
