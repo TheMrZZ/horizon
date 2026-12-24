@@ -249,13 +249,19 @@ impl TreeLoad {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum InventoryMenu {
+    Guest(i32),
+    Host((i32, i32, i32)),
+}
+
 /// What `inventory_changed` last saw of a player's inventory.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct SeenInventory {
     /// `AbstractContainerMenu.lastSlots`: a key for each slot, 0 for an empty one.
     slots: Vec<u64>,
     /// The window of the open container menu, `None` for the player's own.
-    menu: Option<i32>,
+    menu: Option<InventoryMenu>,
 }
 #[derive(Default)]
 pub(super) struct AdvState {
@@ -2070,13 +2076,17 @@ impl Game<'_> {
         use std::hash::{Hash, Hasher};
         let memo = &mut self.adv.component_hashes;
         let first = self.adv.last_inventory.is_none();
-        let menu = self
-            .lan_acting
-            .and_then(|conn| self.lan.as_ref()?.hub.guest(conn)?.menu.as_ref())
-            .map(|menu| menu.window);
+        let menu = match self.lan_acting {
+            Some(conn) => self
+                .lan
+                .as_ref()
+                .and_then(|host| host.hub.guest(conn)?.menu.as_ref())
+                .map(|menu| InventoryMenu::Guest(menu.window)),
+            None => self.container.map(InventoryMenu::Host),
+        };
         let seen = self.adv.last_inventory.get_or_insert_default();
         // `ServerPlayer.initMenu`: a new menu's `lastSlots` are empty, so each
-        // stack in the inventory is a changed slot of it.
+        // stack in the main inventory and hotbar is new to it.
         let opened = menu.is_some() && seen.menu != menu;
         seen.menu = menu;
         let last = &mut seen.slots;
@@ -2125,7 +2135,7 @@ impl Game<'_> {
             let differs = last[i] != key;
             last[i] = key;
             heard |= differs;
-            if differs || opened && key != 0 {
+            if differs || opened && i < self.inventory.len() && key != 0 {
                 changed.push(i);
             }
         }

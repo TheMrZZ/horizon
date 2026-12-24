@@ -267,5 +267,18 @@ fn a_single_item_criterion_looks_at_the_changed_slot_only() {
         game.inventory[3] = Some(ItemStack::new("minecraft:diamond", 2));
         game.check_inventory_trigger();
         assert!(game.adv.progress.has(ONE, "c"), "a changed slot holds one");
+
+        // A newly opened container includes the main inventory and hotbar, but no offhand.
+        game.offhand = game.inventory[0].take();
+        game.inventory[3] = None;
+        game.check_inventory_trigger();
+        game.adv.progress = Default::default();
+        game.container = Some((1, 64, 1));
+        game.check_inventory_trigger();
+        assert!(!game.adv.progress.has(ONE, "c"), "the offhand is absent");
+        assert!(
+            game.adv.progress.has(TWO, "c"),
+            "the emerald slot was added"
+        );
     });
 }

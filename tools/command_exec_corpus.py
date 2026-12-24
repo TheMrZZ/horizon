@@ -3047,6 +3047,8 @@ def advancement_reward_fixtures(group_names):
         fixtures.update({'h24861:worn': sword({'minecraft:damage': {'damage': 5}}),
                          'h24861:sharp': sword({'minecraft:enchantments': [{'enchantments': 'minecraft:sharpness'}]}),
                          'h24861:smite': sword({'minecraft:enchantments': [{'enchantments': 'minecraft:smite'}]})})
+        fixtures['h12904:both'] = {'criteria': {'held': {'trigger': 'minecraft:inventory_changed',
+            'conditions': {'items': [{'items': 'minecraft:iron_sword'}, {'items': 'minecraft:stone'}]}}}}
     if 'crafting recipe priority' in group_names:
         fixtures.update({f'h295:{name}': {'criteria': {'crafted': {
                              'trigger': 'minecraft:crafter_recipe_crafted', 'conditions': {'recipes': recipe}}}}
@@ -7329,6 +7331,14 @@ def inventory_changed_components():
         ops += [cmd('/item replace entity @s hotbar.0 with ' + stack), {'op': 'tick', 'n': 2},
                 cmd('/execute if items entity @s hotbar.0 minecraft:iron_sword', expect_result=1),
                 granted('h24861:worn', worn), granted('h24861:sharp', sharp), granted('h24861:smite', False)]
+    # A single predicate sees only the changed stack, multiple predicates see the inventory.
+    ops += setup('/item replace entity @s hotbar.1 with stone')
+    ops += [{'op': 'tick', 'n': 2}, granted('h12904:both', True)]
+    ops += setup('/advancement revoke @s only h24861:worn', '/advancement revoke @s only h12904:both')
+    ops += [cmd('/item replace entity @s hotbar.2 with dirt'), {'op': 'tick', 'n': 2},
+            granted('h24861:worn', False), granted('h12904:both', True),
+            cmd('/item replace entity @s hotbar.3 with iron_sword[damage=5]'), {'op': 'tick', 'n': 2},
+            granted('h24861:worn', True)]
     return ops + setup('/clear @s')
 
 
