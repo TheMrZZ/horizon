@@ -1,0 +1,2 @@
+horizon-client game::armor_stands::dismount_tests::a_stand_gets_off_beside_its_vehicle lib daily resources
+horizon-client game::armor_stands::dismount_tests::a_stand_leaves_a_removed_minecart_above_the_floor lib daily resources

@@ -5612,3 +5612,7 @@ mod stand_shulker_join_order_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "armor_stands/dismount_tests.rs"]
+mod dismount_tests;

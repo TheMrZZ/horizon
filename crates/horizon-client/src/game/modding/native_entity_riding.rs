@@ -856,6 +856,7 @@ impl Game<'_> {
                 self.for_player(t, |g| g.stop_riding());
             }
             Target::General(id) => return self.stop_general_riding(id, vehicle),
+            Target::Stand(id) => self.dismount_stand(id, None, None),
             _ => return false,
         }
         let stopped = self.native_vehicle_id(t).is_none();
@@ -875,6 +876,17 @@ impl Game<'_> {
             } else {
                 self.dismount_destroyed_vehicle_mobs(vehicle, rider, y);
             }
+        }
+        // A client's vehicle links are the server's (`SetPassengers`).
+        if self.remote.is_some() {
+            return;
+        }
+        for stand in self.stands_riding(vehicle) {
+            let y = y
+                .or_else(|| self.removed_vehicle_y(vehicle))
+                // A vehicle that is no mob, boat or cart is below its rider.
+                .unwrap_or(f64::NEG_INFINITY);
+            self.dismount_stand(stand, None, Some(y));
         }
     }
 
