@@ -142,7 +142,7 @@ fn empty_inventory_hashes_to_zero_and_starts_unseen() {
     assert_eq!(h.finish(), 0);
     let state = super::AdvState::default();
     assert_eq!(state.last_inventory, None);
-    assert_ne!(state.last_inventory, Some(0));
+    assert_ne!(state.last_inventory, Some(super::SeenInventory::default()));
 }
 
 /// `AbstractContainerMenu.triggerSlotListeners` compares a slot with
@@ -211,5 +211,61 @@ fn a_damage_or_component_change_alone_checks_inventory_changed_again() {
             game.adv.progress.has(SHARP, "c"),
             "the enchanted sword is a changed slot"
         );
+    });
+}
+
+/// `InventoryChangeTrigger.TriggerInstance.matches`: one item predicate is tested on
+/// the stack of the changed slot, several on the whole inventory. Vanilla 26.4.1:
+/// after `/advancement revoke`, a stone in another slot leaves `story/mine_diamond`
+/// revoked, and a dirt in another slot grants `nether/netherite_armor` again.
+#[test]
+#[ignore = "daily"]
+fn a_single_item_criterion_looks_at_the_changed_slot_only() {
+    use horizon_client::advancements::{Advancement, Criterion, Rewards, Tree};
+    use horizon_world::lazy_json::LazyJson;
+    const ONE: &str = "horizon:test/one";
+    const TWO: &str = "horizon:test/two";
+    let criterion = |id: &str, items: serde_json::Value| Advancement {
+        id: id.into(),
+        parent: None,
+        display: None,
+        criteria: vec![Criterion {
+            name: "c".into(),
+            trigger: "minecraft:inventory_changed".into(),
+            conditions: LazyJson::from(serde_json::json!({ "items": items })),
+        }],
+        requirements: vec![vec!["c".into()]],
+        rewards: Rewards::default(),
+    };
+    crate::game::native_entity_refs::tests::with_game(|game| {
+        let mut tree = Tree::default();
+        tree.list.push(criterion(
+            ONE,
+            serde_json::json!([{"items": "minecraft:diamond"}]),
+        ));
+        tree.list.push(criterion(
+            TWO,
+            serde_json::json!([{"items": "minecraft:diamond"}, {"items": "minecraft:emerald"}]),
+        ));
+        tree.by_id.insert(ONE.into(), 0);
+        tree.by_id.insert(TWO.into(), 1);
+        tree.by_trigger
+            .insert("minecraft:inventory_changed".into(), vec![(0, 0), (1, 0)]);
+        game.adv.tree = Arc::new(tree);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        game.inventory[0] = Some(ItemStack::new("minecraft:diamond", 1));
+        game.inventory[1] = Some(ItemStack::new("minecraft:emerald", 1));
+        game.check_inventory_trigger();
+        assert!(game.adv.progress.has(ONE, "c") && game.adv.progress.has(TWO, "c"));
+
+        game.adv.progress = Default::default();
+        game.inventory[2] = Some(ItemStack::new("minecraft:stone", 1));
+        game.check_inventory_trigger();
+        assert!(!game.adv.progress.has(ONE, "c"), "the stone is no diamond");
+        assert!(game.adv.progress.has(TWO, "c"), "the inventory holds both");
+
+        game.inventory[3] = Some(ItemStack::new("minecraft:diamond", 2));
+        game.check_inventory_trigger();
+        assert!(game.adv.progress.has(ONE, "c"), "a changed slot holds one");
     });
 }
