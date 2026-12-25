@@ -637,6 +637,14 @@ impl Game<'_> {
                 Text::translate("entity.minecraft.falling_block_type", &[block])
             }
             Target::Mob(id) => self.mob_command_name(id),
+            // `Entity.getName`: the name the stand has now. A name tag changes
+            // it after the stand's compound was loaded.
+            Target::Stand(id) => self
+                .armor_stands
+                .iter()
+                .find(|a| a.id == id)
+                .and_then(|a| a.custom_name.clone())
+                .unwrap_or_else(|| Text::translate("entity.minecraft.armor_stand", &[])),
             Target::Dragon(id) => self.dragon_command_name(id),
             Target::General(id) => {
                 if let Some(name) = self
@@ -4862,6 +4870,10 @@ mod selector_bounds_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "armor_stand_name_tests.rs"]
+mod armor_stand_name_tests;
 
 #[cfg(test)]
 #[path = "local_coordinate_command_tests.rs"]
