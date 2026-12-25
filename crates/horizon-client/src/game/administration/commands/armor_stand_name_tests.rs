@@ -34,5 +34,10 @@ fn a_name_tag_renames_a_summoned_stand_for_commands_and_the_save() {
             raw.as_ref(),
         );
         assert_eq!(saved.get("CustomName"), Some(&Tag::String("fz".into())));
+        // A loaded name keeps its literal `§`: `Component.getString` returns it.
+        let summon = r#"summon minecraft:armor_stand 3.5 64 2.5 {CustomName:"§6Hello"}"#;
+        assert!(game.run_command(summon));
+        assert!(game.run_command(r#"execute if entity @e[name="§6Hello"]"#));
+        assert!(!game.run_command("execute if entity @e[name=Hello]"));
     });
 }
