@@ -1,0 +1,2 @@
+horizon-client-lib mobs::warden::two_player_tests::a_second_players_steps_add_up_and_turn_the_warden lib daily resources
+horizon-client-lib mobs::warden::two_player_tests::an_attacked_player_stays_the_target_while_another_angers_the_warden lib daily resources
