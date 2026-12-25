@@ -26,14 +26,13 @@ def cases(cmd, setup):
     for size in ('', 'Small:1b,'):
         for kind, nbt in seats:
             for leave in (f'/ride {stand} dismount', f'/kill {vehicle}'):
-                # A stand's seat in a minecart is too low (#28274), and a removed minecart leaves it at the seat.
                 # A hurt horse rears by chance, and that moves the seat.
-                if leave.startswith('/kill') and (size or kind in ('minecart', 'horse')):
+                if leave.startswith('/kill') and (size or kind == 'horse'):
                     continue
                 ops += [*mounted(kind, nbt, size), {'op': 'tick', 'n': 3}, cmd(leave), where(),
                         {'op': 'tick', 'n': 60}, where(), *clear]
     # A block in the stand's place when the vehicle goes: the free position is another one.
-    for kind, y in (('oak_boat', 222), ('armor_stand', 223), ('interaction', 222)):
+    for kind, y in (('oak_boat', 222), ('minecart', 222), ('armor_stand', 223), ('interaction', 222)):
         ops += [*mounted(kind), {'op': 'tick', 'n': 3}, *setup(f'/setblock 8 {y} 20 minecraft:stone'),
                 cmd(f'/kill {vehicle}'), where(), *setup(f'/setblock 8 {y} 20 minecraft:air'), *clear]
     # What rides the stand goes with it at once, off a live vehicle and off a removed one.

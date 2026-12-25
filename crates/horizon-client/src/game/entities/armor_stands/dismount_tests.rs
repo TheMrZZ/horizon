@@ -64,7 +64,8 @@ fn a_stand_leaves_a_removed_minecart_above_the_floor() {
     let mut resources = None;
     let mut game = super::loaded_stand_game(&mut resources);
     let at = leaves(&mut game, "minecart", "kill @e[tag=v,limit=1]");
-    assert_at(at, [8.5, 200.0, 8.5], "a removed minecart");
+    // The seat: a cart at 200, 0.1875 up to the stand.
+    assert_at(at, [8.5, 200.1875, 8.5], "a removed minecart");
 }
 
 #[test]
