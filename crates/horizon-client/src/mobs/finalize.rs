@@ -1011,7 +1011,7 @@ fn refresh(m: &mut Mob, a: Attr) {
             }
         }
         // Without the baby modifier (`speed_bonus`) and Speed and Slowness
-        // ([`effect_speed_factor`]): `Mob::movement_speed` applies them, then the bounds.
+        // ([`effect_speed_factor`]): the speed getter of `Mob` applies them, then the bounds.
         Attr::MovementSpeed => m.attrs.speed = compute_unbounded(m, a, false, &[], &[]),
         Attr::FollowRange => {
             m.attrs.follow_range = value(m, a);
