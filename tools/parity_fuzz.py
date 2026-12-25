@@ -358,7 +358,7 @@ def render(scenario, slot, *, resync_slots=None):
     if scenario['family'] == 'player':
         # The next scenario's player starts with nothing: no open menu, vehicle, items or experience.
         ops += [{'op': 'close_menu'}, cmd('/ride @s dismount', -1, False), cmd('/clear @s', -1, False),
-                cmd('/item replace entity @s enderchest.* with minecraft:air', -1, False),
+                cmd('/item fill entity @s enderchest.* with minecraft:air', -1, False),
                 cmd('/experience set @s 0 levels', -1, False), cmd('/experience set @s 0 points', -1, False)]
     if player_at is not None:
         ops += [cmd('/gamemode creative @a', -1, False),
@@ -431,6 +431,9 @@ class Runner:
                                 env={**os.environ, 'HORIZON_HARNESS_TIMEOUT': str(30 * len(scenarios) + 600)})
         (batch / 'harness.log').write_text(result.stdout + result.stderr, encoding='utf-8')
         if result.returncode:
+            unknown = re.search(r'command harness: unknown op \w+', result.stdout + result.stderr)
+            if unknown:  # not a finding: this binary is older than the scenario's steps
+                sys.exit(f'{unknown[0]}: build the game from the commit of these tools')
             if len(scenarios) == 1:
                 return [{'crash': (result.stdout + result.stderr)[-2000:]}]
             half = len(scenarios) // 2  # find the scenario that stops the run
@@ -544,7 +547,7 @@ def runnable(scenario):
     """A candidate still reads something, and activates a dispenser only where one was placed."""
     steps = scenario['steps']
     placed = {tuple(s['at']) for s in steps if s['k'] == 'block' and s['block'].startswith('dispenser')}
-    return (any(s['k'].startswith('read') for s in steps)
+    return (any(s['k'] == 'states' or s['k'].startswith('read') for s in steps)
             and all(tuple(s['at']) in placed for s in steps if s['k'] == 'dispense'))
 
 

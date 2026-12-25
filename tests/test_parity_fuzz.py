@@ -818,6 +818,8 @@ class PlayerTests(unittest.TestCase):
         after = [op.get('cmd', op['op']) for op in ops[use:]]
         self.assertLess(after.index('close_menu'), after.index('/clear @s'))
         self.assertIn('/ride @s dismount', after)
+        # `/item replace` stops after its one stack of air; `fill` empties every slot.
+        self.assertIn('/item fill entity @s enderchest.* with minecraft:air', after)
 
     def test_every_player_action_is_in_the_family(self):
         kinds = {step['k'] for seed in range(100) for step in families.FAMILIES['player'](random.Random(seed), seed)['steps']}
@@ -830,6 +832,20 @@ class PlayerTests(unittest.TestCase):
         (path, vanilla, horizon), = fuzz.compare(*states)
         self.assertIn('1 0 1', path)
         self.assertNotEqual(vanilla, horizon)
+
+    def test_a_scenario_that_reads_only_block_states_still_shrinks(self):
+        only = {**self.scenario, 'steps': [{'k': 'tick', 'n': 3}, *self.scenario['steps'][:2]]}
+        self.assertTrue(fuzz.runnable(fuzz.reduce(only, {('drop', 0)})))
+        self.assertFalse(fuzz.runnable(fuzz.reduce(only, {('drop', 2)})))
+
+    def test_an_ender_chest_and_what_dropped_are_read_after_the_ticks_too(self):
+        for seed in range(400):
+            steps = families.FAMILIES['player'](random.Random(seed), seed)['steps']
+            tick = max(i for i, step in enumerate(steps) if step['k'] == 'tick')
+            after = steps[tick + 1:]
+            self.assertTrue(any(step['k'] == 'read_near' for step in after), seed)
+            if any(step.get('subject') == 'menu ender_chest' for step in steps):
+                self.assertTrue(any(step.get('path') == 'EnderItems' for step in after), seed)
 
     def test_shrinking_keeps_where_the_player_looks(self):
         reduced = fuzz.reduce(self.scenario, {('drop', 2)})

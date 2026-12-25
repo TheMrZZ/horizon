@@ -1016,7 +1016,7 @@ public final class VanillaCommandExecOracle {
                     }
                     case "entity_interact" -> {
                         // The player's real Interact packet on any live entity, by UUID; one that is gone takes no click.
-                        var entity = level.getEntity(UUID.fromString(op.get("uuid").getAsString()));
+                        var entity = player.level().getEntity(UUID.fromString(op.get("uuid").getAsString()));
                         if (entity == null) break;
                         JsonArray at = op.getAsJsonArray("at");
                         player.connection.handleInteract(new net.minecraft.network.protocol.game.ServerboundInteractPacket(
@@ -1037,7 +1037,7 @@ public final class VanillaCommandExecOracle {
                             for (int z = from.get(2).getAsInt(); z <= to.get(2).getAsInt(); z++)
                                 for (int x = from.get(0).getAsInt(); x <= to.get(0).getAsInt(); x++) {
                                     String state = net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(
-                                        level.getBlockState(new BlockPos(x, y, z)));
+                                        player.level().getBlockState(new BlockPos(x, y, z)));
                                     if (!state.equals("minecraft:air")) blocks.addProperty((x - from.get(0).getAsInt()) + " "
                                         + (y - from.get(1).getAsInt()) + " " + (z - from.get(2).getAsInt()), state);
                                 }

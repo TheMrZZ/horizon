@@ -147,11 +147,11 @@ def count_of(rng, item):
     return 1 if '[' in item or item.endswith(UNSTACKABLE) or 'music_disc' in item else rng.choice([1, 2, 16])
 
 
-def reads(subject, blocks=(TARGET,), drops=()):
+def reads(subject, blocks=(TARGET,), drops=(), paths=('Inventory', 'equipment', 'XpLevel')):
     return ([{'k': 'states', 'from': [5, -1, 5], 'to': [9, 3, 9], 'subject': subject}]
             + [{'k': 'read_block', 'at': at, 'subject': subject} for at in blocks]
             + [{'k': 'read_block', 'at': COMPARATOR, 'path': 'OutputSignal', 'subject': f'{subject}>comparator'}]
-            + [{'k': 'read_player', 'path': path, 'subject': f'{subject}>player'} for path in ('Inventory', 'equipment', 'XpLevel')]
+            + [{'k': 'read_player', 'path': path, 'subject': f'{subject}>player'} for path in paths]
             + [{'k': 'read_near', 'type': kind, 'at': TARGET, 'subject': f'{subject}>{kind}'} for kind in drops])
 
 
@@ -179,7 +179,8 @@ def use(rng, yaw):
     drops = ['item'] + ([ENTITY_ITEMS[bare(item)]] if bare(item) in ENTITY_ITEMS else [])
     for _ in range(rng.choice([1, 1, 2, 3])):
         steps.append({'k': 'use', 'at': TARGET, 'face': face, 'cursor': cursor})
-    return steps + reads(subject, drops=drops) + [{'k': 'tick', 'n': 5}] + reads(subject)
+    after = reads(subject, drops=drops)
+    return steps + after + [{'k': 'tick', 'n': 5}] + after
 
 
 def broken(rng, yaw):
@@ -189,7 +190,8 @@ def broken(rng, yaw):
     if rng.random() < 0.15:
         steps.insert(0, {'k': 'cmd', 'cmd': '/gamemode creative @s', 'at': []})
     steps += [{'k': 'tick', 'n': 3}, {'k': 'sync'}, {'k': 'break', 'at': TARGET}]
-    return steps + reads(subject, drops=['item', 'experience_orb']) + [{'k': 'tick', 'n': 3}] + reads(subject)
+    after = reads(subject, drops=['item', 'experience_orb'])
+    return steps + after + [{'k': 'tick', 'n': 3}] + after
 
 
 def interact(rng, yaw):
@@ -207,8 +209,14 @@ def interact(rng, yaw):
              {'k': 'tick', 'n': 2}, {'k': 'sync'}]
     where = [0.0, rng.choice([0.1, 0.9, 1.5, 1.8]), 0.0]
     steps += [{'k': 'interact', 'n': 0, 'at': where}] * rng.choice([1, 1, 2])
-    after = [{'k': 'read_entity', 'n': 0, 'subject': subject}]
-    return (steps + after + reads(subject, blocks=(), drops=['item']) + [{'k': 'tick', 'n': 1}] + after)
+    after = [{'k': 'read_entity', 'n': 0, 'subject': subject}] + reads(subject, blocks=(), drops=['item'])
+    return steps + after + [{'k': 'tick', 'n': 1}] + after
+
+
+def drag(mode, over):
+    """The packets of one drag over the slots `over`: its start, each slot, its end. `mode` 0 splits, 1 puts one down."""
+    packets = [(-999, mode * 4)] + [(at, mode * 4 + 1) for at in over] + [(-999, mode * 4 + 2)]
+    return [{'k': 'click', 'slot': at, 'button': button, 'input': QUICK_CRAFT} for at, button in packets]
 
 
 def click(rng, own):
@@ -220,10 +228,9 @@ def click(rng, own):
     if kind == PICKUP and rng.random() < 0.1:
         slot = -999  # outside the window: the cursor's stack is thrown
     if kind == QUICK_CRAFT:
-        mode = rng.choice([0, 1])  # one drag: its start, the slots, its end
+        mode = rng.choice([0, 1])
         over = sorted(rng.sample(range(slots), rng.randint(2, 4)))
-        packets = [(-999, mode * 4)] + [(at, mode * 4 + 1) for at in over] + [(-999, mode * 4 + 2)]
-        return [{'k': 'click', 'slot': at, 'button': button, 'input': kind} for at, button in packets]
+        return drag(mode, over)
     button = {SWAP: rng.choice([0, 1, 2, 8, 40]), CLONE: 2, PICKUP_ALL: 0, QUICK_MOVE: 0}.get(kind, rng.choice([0, 1]))
     return [{'k': 'click', 'slot': slot, 'button': button, 'input': kind}]
 
@@ -247,7 +254,8 @@ def menu(rng, yaw):
     for _ in range(rng.randint(1, 5)):
         steps += click(rng, own)
     blocks = (TARGET,) if kind in HOLDS_ITEMS else ()
-    return steps + [{'k': 'close'}] + reads(subject, blocks, ['item']) + [{'k': 'tick', 'n': 4}] + reads(subject, blocks)
+    after = reads(subject, blocks, ['item'], ('Inventory', 'equipment', 'XpLevel') + (('EnderItems',) if kind == 'ender_chest' else ()))
+    return steps + [{'k': 'close'}] + after + [{'k': 'tick', 'n': 4}] + after
 
 
 def player(rng, seed):
@@ -281,4 +289,14 @@ SMOKE = [{'family': 'player', 'seed': seed, 'player_at': [7.5, 0, 4.5], 'look': 
          give('hotbar.1', 'stone', 64), give('hotbar.2', 'egg', 16), {'k': 'tick', 'n': 3}, {'k': 'sync'},
          {'k': 'use', 'at': TARGET, 'face': UP, 'cursor': CURSORS[0]}, {'k': 'click', 'slot': 55, 'button': 0, 'input': QUICK_MOVE},
          {'k': 'click', 'slot': 56, 'button': 1, 'input': PICKUP}, {'k': 'click', 'slot': 4, 'button': 0, 'input': PICKUP},
-         {'k': 'close'}, {'k': 'tick', 'n': 4}, *reads('menu chest')])]]
+         {'k': 'close'}, {'k': 'tick', 'n': 4}, *reads('menu chest')]),
+    # A left drag of 64 over three slots leaves 21 in each and 1 on the cursor, which the last click puts down.
+    (6, [block('chest'), {'k': 'block', 'block': 'comparator[facing=west]', 'at': COMPARATOR},
+         give('hotbar.1', 'stone', 64), {'k': 'tick', 'n': 3}, {'k': 'sync'},
+         {'k': 'use', 'at': TARGET, 'face': UP, 'cursor': CURSORS[0]}, {'k': 'click', 'slot': 55, 'button': 0, 'input': PICKUP},
+         *drag(0, [0, 4, 8]), {'k': 'click', 'slot': 13, 'button': 0, 'input': PICKUP},
+         {'k': 'close'}, {'k': 'tick', 'n': 4}, *reads('menu chest', paths=())]),
+    (7, [block('ender_chest'), give('hotbar.1', 'stone', 7), {'k': 'tick', 'n': 3}, {'k': 'sync'},
+         {'k': 'use', 'at': TARGET, 'face': UP, 'cursor': CURSORS[0]}, {'k': 'click', 'slot': 55, 'button': 0, 'input': PICKUP},
+         {'k': 'click', 'slot': 5, 'button': 0, 'input': PICKUP}, {'k': 'close'},
+         {'k': 'read_player', 'path': 'EnderItems', 'subject': 'menu ender_chest>player'}])]]

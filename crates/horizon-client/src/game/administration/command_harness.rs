@@ -157,7 +157,9 @@ impl Game<'_> {
             if let Some(station) = host.menus.get(&guest.conn).and_then(|p| p.station.as_ref()) {
                 return Ok((guest.conn, station.menu.slot_count() - 36, station.window));
             }
-            Ok((guest.conn, 0, 0))
+            // A merchant's, a lectern's or a mount's window; else its own inventory.
+            let window = g.guest_open_windows(guest.conn).last().copied();
+            Ok((guest.conn, 0, window.unwrap_or(0)))
         })
     }
 
