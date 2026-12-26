@@ -172,10 +172,18 @@ impl Game<'_> {
         let uuid = op_uuid(op)?;
         let attack = op["click"] == "attack";
         self.in_owner_level(|g| {
-            let target = g.target_by_uuid(uuid);
-            let id = target
-                .and_then(crate::game::native_entities::target_id)
-                .ok_or("player click: no such entity")? as i32;
+            let other = g
+                .lan
+                .as_ref()
+                .and_then(|host| host.hub.guests.iter().find(|g| g.uuid == uuid))
+                .map(|g| g.entity_id);
+            let id = match other {
+                Some(id) => id,
+                None => g
+                    .target_by_uuid(uuid)
+                    .and_then(crate::game::native_entities::target_id)
+                    .ok_or("player click: no such entity")? as i32,
+            };
             g.lan_guest_packet(
                 conn,
                 if attack {
