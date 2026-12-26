@@ -3,6 +3,7 @@
 `second_join` lets a second player, Second, into both engines (the harness's own is Player). `target`
 records the name of the player that `Mob.getTarget` gives, and `saved` a path of the mob's data.
 """
+import hashlib
 import uuid
 
 FLOOR = 209
@@ -12,8 +13,14 @@ def mob_uuid(number):
     return str(uuid.UUID(int=(0x2B << 120) | number))
 
 
-def uuid_tag(number):
-    words = [(uuid.UUID(mob_uuid(number)).int >> shift) & 0xFFFFFFFF for shift in (96, 64, 32, 0)]
+def player_uuid(name):
+    """An offline player's UUID (`UUIDUtil.createOfflinePlayerUUID`)."""
+    return str(uuid.UUID(bytes=hashlib.md5(f'OfflinePlayer:{name}'.encode()).digest(), version=3))
+
+
+def uuid_tag(of):
+    """`of`, a mob's number or a UUID, as NBT."""
+    words = [(uuid.UUID(mob_uuid(of) if isinstance(of, int) else of).int >> shift) & 0xFFFFFFFF for shift in (96, 64, 32, 0)]
     return '[I;' + ','.join(str(word - (1 << 32) if word >> 31 else word) for word in words) + ']'
 
 
@@ -21,8 +28,10 @@ def tick(ticks):
     return {'op': 'players_tick', 'n': ticks}
 
 
-def click(player, number, kind='attack'):
-    return {'op': 'player_click', 'player': player, 'click': kind, 'uuid': mob_uuid(number)}
+def click(player, of, kind='attack'):
+    """`of`: a mob's number, or the other player's name."""
+    target = mob_uuid(of) if isinstance(of, int) else player_uuid(of)
+    return {'op': 'player_click', 'player': player, 'click': kind, 'uuid': target}
 
 
 def step(player):
