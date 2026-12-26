@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _two_players import arena, click, leave_arena, mob_uuid, saved, step, summon, target, tick  # noqa: E402
+from _two_players import (arena, click, leave_arena, mob_uuid, player_uuid, saved, step, summon, target,  # noqa: E402
+                          tick, uuid_tag)
 
 GROUP = 'two players warden'
 
@@ -50,6 +51,16 @@ def cases(cmd, setup):
                 ops += setup(*{'C': ['/gamemode creative Player'], 'D': ['/gamemode creative Second'],
                                'S': ['/gamemode survival @a']}[action]) + [tick(25)]
             ops += look(f'{plan} {at}{action}')
+    # A hit angers it at the player who hit it, once for each. Whom it then attacks is #29366. Each anger is read
+    # by the player's UUID: the list's order while it attacks the less angry one differs, and only a save shows it.
+    ops += begin(28919)
+    for name in ('Player', 'Second', 'Second'):
+        ops += [click(name, number), tick(25)]
+        ops += [saved(cmd, number, f'anger.suspects[{{uuid:{uuid_tag(player_uuid(of))}}}].anger')
+                for of in names.values()]
+    # A player can hit the other one too.
+    for name, other in (('Player', 'Second'), ('Second', 'Player')):
+        ops += [click(name, other), tick(1), cmd(f'/data get entity {other} Health')]
     # The player it is angry at leaves the server, and the other goes on.
     ops += begin(28920) + [step('Second'), tick(45), step('Second'), tick(45), step('Player'), tick(45), *look('stay'),
                            {'op': 'second_leave'}, tick(25), *anger(), target(number),
