@@ -1606,6 +1606,11 @@ impl Game<'_> {
         let mut moved = Vec::new();
         for id in ordered {
             p.persist.move_object_to(id, &mut self.persist);
+            if let Some(conn) = p.mob_players.remove(&id)
+                && let Some(host) = self.lan.as_mut()
+            {
+                host.mob_players.insert(id, conn);
+            }
             if id == root {
                 continue;
             }
