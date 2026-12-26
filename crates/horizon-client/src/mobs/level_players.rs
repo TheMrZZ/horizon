@@ -177,12 +177,23 @@ impl MobWorld<'_> {
     /// not the one it targets or is angry at. None once they left the level
     /// (`EntityReference.getEntity`).
     pub fn attacking_player(&self, m: &Mob) -> Option<PlayerKey> {
-        let Some(uuid) = m.ai.last_hurt_by_player_ref else {
+        let Some(uuid) = m.ai.last_hurt_by_uuid else {
             return self.selected_key();
         };
         self.level_players()
             .find(|(_, view)| view.uuid == uuid)
             .map(|(key, _)| key)
+    }
+
+    /// `Entity.getTeam`: `Who::Player`'s is the team of the player selected now,
+    /// not of the one the tick began with.
+    pub fn team_of(&self, who: Who) -> Option<&crate::scoreboard::Team> {
+        match (who, self.player_selection.and_then(|s| s.selected())) {
+            (Who::Player, Some(p)) if p.connection.is_some() => {
+                self.teams.of(Who::Mob(p.entity_id))
+            }
+            _ => self.teams.of(who),
+        }
     }
 
     /// `HurtByTargetGoal.start` on a player: the mob turns to who hit it,

@@ -2193,7 +2193,7 @@ impl HurtByTarget {
             w.teams.of(Who::Mob(m.id)),
             attacker_is_illager,
             attacker_is_illager_friend,
-            w.teams.of(by),
+            w.team_of(by),
             target_seen,
         ) {
             return false;
@@ -2277,7 +2277,7 @@ impl Goal for HurtByTarget {
             // `HurtByTargetGoal.alertOthers` treats each recipient as the
             // attacker and the original attacker as its target. Resolve the
             // target snapshot once before filtering recipients.
-            let attacker_team = cx.w.teams.of(by);
+            let attacker_team = cx.w.team_of(by);
             let attacker_seen = match by {
                 Who::Mob(id) => cx.w.seen(id),
                 Who::Player => None,

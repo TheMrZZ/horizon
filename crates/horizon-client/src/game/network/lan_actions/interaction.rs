@@ -1718,7 +1718,7 @@ impl Game<'_> {
                 && let Some(host) = self.lan.as_ref()
                 && host.hub.guests[gi].participates_in_player_simulation()
             {
-                self.bind_mob_attacker(id, conn);
+                self.bind_mob_attacker(id, Some(conn));
             }
             return Ok(true);
         }
@@ -1763,7 +1763,7 @@ impl Game<'_> {
             && let Some(host) = self.lan.as_ref()
             && host.hub.guests[gi].participates_in_player_simulation()
         {
-            self.bind_mob_attacker(id, conn);
+            self.bind_mob_attacker(id, Some(conn));
         }
         let Some(host) = self.lan.as_mut() else {
             return Err(AttackRefused::Stale);

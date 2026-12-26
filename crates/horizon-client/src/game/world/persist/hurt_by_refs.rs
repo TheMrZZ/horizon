@@ -52,12 +52,13 @@ impl Game<'_> {
                 Some(Who::Mob(attacker)) => self.saved_attacker(attacker, since),
                 // A player's hit sets both records in vanilla
                 // (`resolveMobResponsibleForDamage` names any living source):
-                // the mob reference is that player's UUID — the exact credit
+                // the mob reference is that player's UUID, else the exact credit
                 // where one stands, else the retained player reference (it
                 // outlives the credit map's hundred-tick entry), else the
                 // level's single player (the identity `singleplayer_uuid`
                 // names), never a made-up one.
-                Some(Who::Player) if since <= 100 => credit_uuid
+                Some(Who::Player) if since <= 100 => (m.ai.last_hurt_by_uuid)
+                    .or(credit_uuid)
                     .or(m.ai.last_hurt_by_player_ref)
                     .or(self.level.player_uuid),
                 _ => None,
@@ -119,7 +120,7 @@ impl Game<'_> {
         for (i, who) in resolved {
             let ai = &mut self.mobs[i].ai;
             if who == Who::Player {
-                ai.last_hurt_by_player_ref = ai.last_hurt_by_ref;
+                ai.last_hurt_by_uuid = ai.last_hurt_by_ref;
             }
             ai.last_hurt_by = Some(who);
             ai.last_hurt_by_ref = None;
@@ -158,7 +159,7 @@ impl Game<'_> {
             .enumerate()
             .filter(|(_, m)| m.ai.last_hurt_by == Some(Who::Player))
             .filter_map(|(i, m)| {
-                let ints = m.ai.last_hurt_by_player_ref?;
+                let ints = m.ai.last_hurt_by_uuid?;
                 if self.player.is_some() && self.level.player_uuid == Some(ints) {
                     return None;
                 }
@@ -276,7 +277,7 @@ impl Game<'_> {
     /// A mob stays angry at a guest who left its level (`EntityReference`),
     /// and is free to see the others: the anger keeps their UUID until they
     /// are back.
-    fn release_absent_anger(&mut self) {
+    pub(in crate::game) fn release_absent_anger(&mut self) {
         let Some(host) = self.lan.as_ref() else {
             return;
         };

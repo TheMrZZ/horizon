@@ -73,7 +73,7 @@ pub(super) fn player_for(
     // (`HurtByTargetGoal` keeps its target): with that one gone, it is theirs.
     if hurt
         && !fighting
-        && let Some(uuid) = m.ai.last_hurt_by_player_ref
+        && let Some(uuid) = m.ai.last_hurt_by_uuid
         && let Some((conn, _)) = guests.iter().find(|(_, v)| v.uuid == uuid)
     {
         return (Some(*conn), true);
@@ -584,26 +584,33 @@ impl Game<'_> {
         }
     }
 
-    /// The mob now answers to the guest who hit it. One whose target goals
-    /// choose (`HurtByTargetGoal`) keeps the guest it fights: that goal turns it
-    /// to its attacker, or not. A brain reacts to the hit itself.
-    pub(super) fn bind_mob_attacker(&mut self, id: u32, conn: u32) {
-        let Some(host) = self.lan.as_mut() else {
+    /// The mob now answers to the player who hit it (`None`: the host). One
+    /// whose target goals choose (`HurtByTargetGoal`) keeps the guest it fights:
+    /// that goal turns it to its attacker, or not. A brain reacts to the hit
+    /// itself.
+    pub(super) fn bind_mob_attacker(&mut self, id: u32, conn: Option<u32>) {
+        let Some(host) = self.lan.as_ref() else {
             return;
         };
-        let fights_another = host
-            .mob_players
-            .get(&id)
-            .filter(|bound| **bound != conn)
-            .and_then(|bound| host.hub.guest(*bound))
-            .is_some_and(|guest| host.hub.here(guest))
+        if let Some(bound) = host.mob_players.get(&id).copied()
+            && Some(bound) != conn
             && self.mobs.iter().any(|m| {
                 m.id == id
                     && horizon_client::mobs::ai::brain_target(m).is_none()
                     && fights_player(m)
-            });
-        if !fights_another {
-            host.mob_players.insert(id, conn);
+            })
+        {
+            if host.hub.guest(bound).is_some_and(|g| host.hub.here(g)) {
+                return;
+            }
+            // Gone since the last mob pass: the anger is theirs, not the hitter's.
+            self.release_absent_anger();
+        }
+        if let Some(host) = self.lan.as_mut() {
+            match conn {
+                Some(conn) => host.mob_players.insert(id, conn),
+                None => host.mob_players.remove(&id),
+            };
         }
     }
 

@@ -12,14 +12,24 @@ impl Ai {
     /// reference read back that was not resolved.
     pub fn hurt_by(&mut self, who: Who, tick: i32) {
         self.last_hurt_by = Some(who);
+        self.last_hurt_by_uuid = None;
         self.last_hurt_by_ref = None;
         self.last_hurt_by_time = tick;
     }
     /// `LivingEntity.setLastHurtByMob(null)`, which also stamps the time.
     pub fn forget_hurt_by(&mut self, tick: i32) {
         self.last_hurt_by = None;
+        self.last_hurt_by_uuid = None;
         self.last_hurt_by_ref = None;
         self.last_hurt_by_time = tick;
+    }
+    /// The player whose hit just landed: the kill credit, and the mob record
+    /// if the hit made one ([`resolve`] knows only `Who::Player`).
+    pub fn name_player_hit(&mut self, uuid: [i32; 4]) {
+        self.last_hurt_by_player_ref = Some(uuid);
+        if self.last_hurt_by == Some(Who::Player) {
+            self.last_hurt_by_uuid.get_or_insert(uuid);
+        }
     }
 }
 /// `LivingEntity.resolveMobResponsibleForDamage` and
