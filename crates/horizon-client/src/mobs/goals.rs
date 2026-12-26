@@ -1941,7 +1941,7 @@ pub fn target_continue(st: &mut TargetState, must_see: bool, m: &mut Mob, cx: &m
     }
     // `TargetGoal.canContinueToUse` drops targets on the mob's own team.
     let own = cx.w.teams.of(Who::Mob(m.id));
-    if own.is_some() && crate::scoreboard::teams_allied(own, cx.w.teams.of(who)) {
+    if own.is_some() && crate::scoreboard::teams_allied(own, cx.w.team_of(who)) {
         return false;
     }
     let Some(t) = cx.w.target_info(who) else {
