@@ -523,8 +523,19 @@ pub fn can_target(w: &MobWorld, warden: u32, who: Who) -> bool {
             .seen(id)
             .is_some_and(|s| s.alive && s.species != Species::Warden && !s.invulnerable),
     };
+    let allied = match who {
+        Who::Player => {
+            let selected_team = w
+                .selected_player()
+                .and_then(|p| p.team.as_ref().map(|(name, _)| name.as_ref()));
+            let warden_team = w.teams.mobs.get(&warden).map(|team| team.name.as_str());
+            selected_team.zip(warden_team).is_some_and(|(a, b)| a == b)
+                || (selected_team.is_none() && warden_brain::allied(&w.teams, warden, Some(who)))
+        }
+        Who::Mob(_) => warden_brain::allied(&w.teams, warden, Some(who)),
+    };
     targetable
-        && !warden_brain::allied(&w.teams, warden, Some(who))
+        && !allied
         && w.target_info(who)
             .is_some_and(|t| warden_brain::box_within_border(w.border, t.bounds))
 }
@@ -1019,15 +1030,46 @@ fn receive_vibration(m: &mut Mob, w: &MobWorld, info: Info, events: &mut Vec<Mob
         // `getActiveEntity() == responsibleEntity`: calm players come before calm mobs.
         let responsible = match (named, active) {
             (Some(_), Some(Who::Player)) => {
-                comes_first(unseen_anger, anger.map_or(0, |a| a.anger_of(Who::Player)))
+                comes_first(unseen_anger, other_targetable_player_anger(m, w, named))
             }
-            (Some(_), _) => unseen_anger > 0,
+            (Some(_), _) => unseen_anger > other_targetable_player_anger(m, w, named),
             (None, _) => active == source,
         };
         if info.owner.is_some() || active.is_none() || responsible {
             warden_brain::set_disturbance(m, w, suspicious);
         }
     }
+}
+
+/// The strongest targetable player suspect other than `excluded`, including
+/// players currently outside the selected live slot.
+fn other_targetable_player_anger(m: &mut Mob, w: &MobWorld, excluded: Option<[i32; 4]>) -> i32 {
+    let mut highest = if w
+        .selected_player()
+        .is_some_and(|p| Some(p.uuid) != excluded)
+        && can_target(w, m.id, Who::Player)
+    {
+        m.extra
+            .warden
+            .as_ref()
+            .map_or(0, |st| st.anger.anger_of(Who::Player))
+    } else {
+        0
+    };
+    let unseen: Vec<_> = m
+        .extra
+        .warden
+        .as_ref()
+        .map_or_else(Vec::new, |st| st.anger.unloaded().collect());
+    for (uuid, anger) in unseen {
+        if Some(uuid) != excluded
+            && anger > highest
+            && as_named_player(m, w, uuid, |m, w| can_target(w, m.id, Who::Player)) == Some(true)
+        {
+            highest = anger;
+        }
+    }
+    highest
 }
 
 // ---- the server tick ----
