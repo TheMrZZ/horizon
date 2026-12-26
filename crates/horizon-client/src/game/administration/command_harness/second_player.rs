@@ -142,9 +142,11 @@ impl Game<'_> {
     /// Server ticks with both players' clients answering teleports.
     pub(super) fn players_tick(&mut self, ticks: u64, deadline: Instant) -> Result<()> {
         self.players_accept_teleports(deadline)?;
+        // The answer goes in before a tick, never after the last one: the next
+        // operation would send it again.
         for _ in 0..ticks {
-            self.tick_server(false)?;
             self.second_accept_teleport()?;
+            self.tick_server(false)?;
         }
         Ok(())
     }
@@ -171,19 +173,22 @@ impl Game<'_> {
         let conn = self.harness_conn(op["player"].as_str().unwrap_or("Player"))?;
         let uuid = op_uuid(op)?;
         let attack = op["click"] == "attack";
+        let hub = self.harness_hub()?;
+        let id = match hub.guests.iter().find(|g| g.uuid == uuid) {
+            Some(player) => Some(player.entity_id),
+            None => {
+                let level = hub.guest(conn).map(|g| g.dimension);
+                level
+                    .and_then(|level| {
+                        self.in_guest_level(level, |g, _| {
+                            crate::game::native_entities::target_id(g.target_by_uuid(uuid)?)
+                        })
+                    })
+                    .map(|id| id as i32)
+            }
+        };
+        let id = id.ok_or("player click: no such entity")?;
         self.in_owner_level(|g| {
-            let other = g
-                .lan
-                .as_ref()
-                .and_then(|host| host.hub.guests.iter().find(|g| g.uuid == uuid))
-                .map(|g| g.entity_id);
-            let id = match other {
-                Some(id) => id,
-                None => g
-                    .target_by_uuid(uuid)
-                    .and_then(crate::game::native_entities::target_id)
-                    .ok_or("player click: no such entity")? as i32,
-            };
             g.lan_guest_packet(
                 conn,
                 if attack {
