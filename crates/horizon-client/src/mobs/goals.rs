@@ -2171,6 +2171,45 @@ impl Default for HurtByTarget {
         Self::new()
     }
 }
+impl HurtByTarget {
+    /// The rest of `HurtByTargetGoal.canUse` for the attacker `by`.
+    fn answers(&self, m: &mut Mob, w: &MobWorld, by: Who) -> bool {
+        if let Who::Mob(id) = by
+            && w.seen(id).is_some_and(|s| self.ignore.contains(&s.species))
+        {
+            return false;
+        }
+        let target_seen = match by {
+            Who::Mob(id) => w.seen(id),
+            Who::Player => None,
+        };
+        let attacker_is_illager = matches!(
+            m.species(),
+            Species::Pillager | Species::Vindicator | Species::Evoker | Species::Illusioner
+        );
+        let attacker_is_illager_friend = w.entity_type_is("minecraft:illager_friends", &m.kind.id);
+        if target_is_ally(
+            w,
+            w.teams.of(Who::Mob(m.id)),
+            attacker_is_illager,
+            attacker_is_illager_friend,
+            w.teams.of(by),
+            target_seen,
+        ) {
+            return false;
+        }
+        let Some(t) = w.target_info(by) else {
+            return false;
+        };
+        t.alive
+            && t.can_be_seen_as_enemy
+            && !(t.is_player && t.creative)
+            // HurtByTargetGoal.canUse ends with canAttack(lastHurtByMob).
+            && !m.spares_target(w, by)
+            // TargetGoal.canAttack: Mob.isWithinHome(target.blockPosition()).
+            && m.within_home_at(t.position)
+    }
+}
 impl Goal for HurtByTarget {
     goal_clone!();
     fn name(&self) -> &'static str {
@@ -2197,44 +2236,13 @@ impl Goal for HurtByTarget {
         if by == Who::Player && cx.w.universal_anger {
             return false;
         }
-        if let Who::Mob(id) = by
-            && cx
-                .w
-                .seen(id)
-                .is_some_and(|s| self.ignore.contains(&s.species))
-        {
-            return false;
+        match by {
+            Who::Mob(_) => self.answers(m, cx.w, by),
+            Who::Player => {
+                cx.w.attacking_player(m)
+                    .is_some_and(|key| cx.w.as_player(m, key, |m, w| self.answers(m, w, by)))
+            }
         }
-        let target_seen = match by {
-            Who::Mob(id) => cx.w.seen(id),
-            Who::Player => None,
-        };
-        let attacker_is_illager = matches!(
-            m.species(),
-            Species::Pillager | Species::Vindicator | Species::Evoker | Species::Illusioner
-        );
-        let attacker_is_illager_friend =
-            cx.w.entity_type_is("minecraft:illager_friends", &m.kind.id);
-        if target_is_ally(
-            cx.w,
-            cx.w.teams.of(Who::Mob(m.id)),
-            attacker_is_illager,
-            attacker_is_illager_friend,
-            cx.w.teams.of(by),
-            target_seen,
-        ) {
-            return false;
-        }
-        let Some(t) = cx.w.target_info(by) else {
-            return false;
-        };
-        t.alive
-            && t.can_be_seen_as_enemy
-            && !(t.is_player && t.creative)
-            // HurtByTargetGoal.canUse ends with canAttack(lastHurtByMob).
-            && !m.spares_target(cx.w, by)
-            // TargetGoal.canAttack: Mob.isWithinHome(target.blockPosition()).
-            && m.within_home_at(t.position)
     }
     fn can_continue(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
         if self.bee && !super::bee::angry(m, cx.w) {
@@ -2243,6 +2251,11 @@ impl Goal for HurtByTarget {
         target_continue(&mut self.st, true, m, cx)
     }
     fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
+        if m.ai.last_hurt_by == Some(Who::Player)
+            && let Some(key) = cx.w.attacking_player(m)
+        {
+            cx.w.turn_on_player(m, key, cx.events);
+        }
         m.set_ai_target(cx.w, m.ai.last_hurt_by);
         self.timestamp = m.ai.last_hurt_by_time;
         self.st.unseen_memory = 300;

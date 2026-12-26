@@ -72,9 +72,17 @@ pub(super) fn base_tick(m: &mut Mob, w: &MobWorld) {
     if m.invulnerable > 0 {
         m.invulnerable -= 1;
     }
-    if let Some(who) = m.ai.last_hurt_by
-        && let Some(by) = w.target_info(who)
-        && (!by.alive || (m.age as i32).wrapping_sub(m.ai.last_hurt_by_time) > 100)
+    // A player who hit it need not be the one it fights.
+    let attacker_alive = match m.ai.last_hurt_by {
+        Some(Who::Player) => w
+            .attacking_player(m)
+            .and_then(|key| w.player_view(key))
+            .map(|by| by.alive),
+        Some(who) => w.target_info(who).map(|by| by.alive),
+        None => None,
+    };
+    if let Some(alive) = attacker_alive
+        && (!alive || (m.age as i32).wrapping_sub(m.ai.last_hurt_by_time) > 100)
     {
         m.ai.forget_hurt_by(m.age as i32);
     }

@@ -125,6 +125,19 @@ pub fn set_angry_at_resolved(m: &mut Mob, who: Who) {
     b.angry_at = Some(who);
     b.angry_at_ref = None;
 }
+/// A bee that turns from one player to another: the anger at the first is not
+/// anger at the second, so `updatePersistentAnger` starts it anew.
+pub(super) fn forget_anger_target(m: &mut Mob) {
+    if m.species() == Species::Bee {
+        st(m).angry_at = None;
+    }
+}
+/// Keep the anger of a bee at a player who left the level by their UUID.
+pub fn set_angry_at_absent(m: &mut Mob, uuid: [i32; 4]) {
+    let b = st(m);
+    b.angry_at = Some(Who::Mob(0));
+    b.angry_at_ref = Some(uuid);
+}
 fn flag(m: &Mob, f: u8) -> bool {
     get(m).is_some_and(|b| b.flags & f != 0)
 }
