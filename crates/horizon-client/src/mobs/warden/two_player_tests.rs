@@ -12,7 +12,8 @@ type Row = ([i32; 2], Option<i32>, Option<[i32; 4]>);
 
 /// Play `plan` as the mob tick does. `a` and `b` are a step of player one and two, `A` and `B`
 /// their landed projectile, `T` makes player one the attack target, `C` puts player one in
-/// creative mode.
+/// creative mode. `D` puts player two in creative, `L` removes them from the level,
+/// `S` restores both in survival and `t` runs the periodic anger update.
 fn play(plan: &str) -> Vec<Row> {
     play_with_sounds(plan).into_iter().map(|r| r.0).collect()
 }
@@ -27,10 +28,10 @@ fn play_with_sounds(plan: &str) -> Vec<(Row, Vec<&'static str>)> {
             p
         };
         let players = [at(-4.5, ONE), at(5.5, TWO)];
-        let select = |creative: bool| {
+        let select = |creative: Option<usize>| {
             let tick_player = |i: usize| {
                 let mut view = players[i].clone();
-                view.creative = creative && i == 0;
+                view.creative = creative == Some(i);
                 TickPlayer {
                     entity_id: 100 + i as u32,
                     connection: Some(i as u32),
@@ -39,7 +40,10 @@ fn play_with_sounds(plan: &str) -> Vec<(Row, Vec<&'static str>)> {
             };
             PlayerSelection::new(vec![tick_player(0), tick_player(1)], Some(100)).unwrap()
         };
-        let (survival, creative) = (select(false), select(true));
+        let survival = select(None);
+        let first_creative = select(Some(0));
+        let second_creative = select(Some(1));
+        let alone = PlayerSelection::new(vec![survival.players()[0].clone()], Some(100)).unwrap();
         let mut selection = &survival;
         let mut w = w.clone();
         w.player_selection = Some(selection);
@@ -47,8 +51,13 @@ fn play_with_sounds(plan: &str) -> Vec<(Row, Vec<&'static str>)> {
         let mut m = Mob::new(1, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
         register(&mut m);
         for step in plan.chars() {
-            if step == 'C' {
-                selection = &creative;
+            if matches!(step, 'C' | 'D' | 'L' | 'S') {
+                selection = match step {
+                    'C' => &first_creative,
+                    'D' => &second_creative,
+                    'L' => &alone,
+                    _ => &survival,
+                };
                 w.player_selection = Some(selection);
                 continue;
             }
@@ -58,7 +67,9 @@ fn play_with_sounds(plan: &str) -> Vec<(Row, Vec<&'static str>)> {
             let bound = m.extra.warden.as_ref().unwrap().hurt_players().next();
             let seen = bound.map_or(source, |uuid| usize::from(uuid == TWO));
             assert!(selection.reset(100 + seen as u32, true));
-            if step == 'T' {
+            if step == 't' {
+                tick_anger(&mut m, &w);
+            } else if step == 'T' {
                 warden_brain::mem(&mut m)
                     .attack_target
                     .set_opt(Some(Who::Player));
@@ -162,4 +173,12 @@ fn a_player_it_cannot_target_does_not_hide_the_other() {
     let rows = play("aaaaCbbb");
     let last = rows.last().unwrap();
     assert_eq!((last.0, last.2), ([140, 105], Some(TWO)));
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_creative_suspect_is_forgotten_while_an_absent_one_cools() {
+    // At 70 each, player one still has the live slot.
+    assert_eq!(play("aabbDtSb").last().unwrap().0, [69, 35]);
+    assert_eq!(play("aabbLtSb").last().unwrap().0, [69, 104]);
 }

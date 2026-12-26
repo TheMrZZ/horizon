@@ -1,3 +1,4 @@
+horizon-client-lib mobs::warden::two_player_tests::a_creative_suspect_is_forgotten_while_an_absent_one_cools lib daily resources
 horizon-client-lib mobs::warden::two_player_tests::a_player_it_cannot_target_does_not_hide_the_other lib daily resources
 horizon-client-lib mobs::warden::two_player_tests::a_second_players_steps_add_up_and_turn_the_warden lib daily resources
 horizon-client-lib mobs::warden::two_player_tests::a_vibration_counts_on_the_tick_that_turns_to_another_player lib daily resources

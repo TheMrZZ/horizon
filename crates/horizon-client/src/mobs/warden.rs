@@ -1068,6 +1068,50 @@ pub fn pre_tick(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
         warden_brain::set_dig_cooldown(m);
     }
 }
+/// The periodic anger update. Other players in this level share the UUID map
+/// with absent suspects, but only the absent ones keep decaying unconditionally.
+fn tick_anger(m: &mut Mob, w: &MobWorld) {
+    for (key, player) in w.level_players() {
+        let Some(st) = m.extra.warden.as_ref() else {
+            return;
+        };
+        if st.anger.unloaded.is_empty() {
+            break;
+        }
+        if st.anger.unloaded.contains_key(&player.uuid)
+            && !w.as_player(m, key, |m, w| can_target(w, m.id, Who::Player))
+            && let Some(st) = m.extra.warden.as_mut()
+        {
+            st.anger.unloaded.remove(&player.uuid);
+        }
+    }
+    if let Some(st) = m.extra.warden.as_mut() {
+        st.anger.tick(
+            |who| can_target(w, m.id, who),
+            |uuid| {
+                if w.selected_player().is_some_and(|p| p.uuid == uuid) {
+                    Some(Who::Player)
+                } else {
+                    w.who_by_uuid(uuid).filter(|who| *who != Who::Player)
+                }
+            },
+        );
+        if st.anger.anger_of(Who::Player) > 0 {
+            st.anger.player = w.selected_player().map(|p| p.uuid);
+            st.anger.hurt_player = st.anger.player;
+        } else if st.target() != Some(Who::Player) {
+            st.anger.player = None;
+            st.anger.hurt_player = None;
+        }
+    }
+    // `syncClientAngerLevel` reads `getActiveAnger`, which asks the validated `getTarget`.
+    let anger = active_anger_with_unseen(m, w);
+    if let Some(st) = m.extra.warden.as_mut() {
+        st.client_anger = anger;
+    }
+    see_angriest_player(m, w);
+}
+
 /// `Warden.customServerAiStep`: the brain, the darkness pulse, anger and
 /// the activity.
 pub fn server_ai_step(
@@ -1089,31 +1133,7 @@ pub fn server_ai_step(
         });
     }
     if m.age.is_multiple_of(20) {
-        if let Some(st) = m.extra.warden.as_mut() {
-            st.anger.tick(
-                |who| can_target(w, m.id, who),
-                |uuid| {
-                    if w.selected_player().is_some_and(|p| p.uuid == uuid) {
-                        Some(Who::Player)
-                    } else {
-                        w.who_by_uuid(uuid).filter(|who| *who != Who::Player)
-                    }
-                },
-            );
-            if st.anger.anger_of(Who::Player) > 0 {
-                st.anger.player = w.selected_player().map(|p| p.uuid);
-                st.anger.hurt_player = st.anger.player;
-            } else if st.target() != Some(Who::Player) {
-                st.anger.player = None;
-                st.anger.hurt_player = None;
-            }
-        }
-        // `syncClientAngerLevel` reads `getActiveAnger`, which asks the validated `getTarget`.
-        let anger = active_anger_with_unseen(m, w);
-        if let Some(st) = m.extra.warden.as_mut() {
-            st.client_anger = anger;
-        }
-        see_angriest_player(m, w);
+        tick_anger(m, w);
     }
     let target_change = m.extra.warden.as_ref().and_then(|st| {
         st.brain
