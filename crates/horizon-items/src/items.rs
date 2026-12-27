@@ -574,9 +574,8 @@ pub struct Items {
     pub component_registry: Arc<horizon_client_core::registries::Registries>,
     /// Loaded component prototypes for concrete ingredient predicates.
     pub component_defaults: Arc<HashMap<String, horizon_core::nbt::Compound>>,
-    /// Default `minecraft:mob_visibility` by item id, with the `equippable`
-    /// slot it applies in (`LivingEntity.getVisibilityPercent`).
-    mob_visibility: HashMap<Arc<str>, (String, MobVisibility)>,
+    /// Default `minecraft:mob_visibility` by item id.
+    mob_visibility: HashMap<Arc<str>, Arc<MobVisibility>>,
     pub order: Vec<Arc<str>>,
     /// The same items in item registry (network id) order, as vanilla lists
     /// them; sorted by name when the registry export is missing.
@@ -1023,23 +1022,6 @@ fn parse_mob_visibility(
         visibility,
     })
 }
-/// The item's `equippable.slot` and `mob_visibility`, when both are set.
-/// `getVisibilityPercent` multiplies only when the stack is in that slot.
-fn worn_mob_visibility(
-    components: &Value,
-    tags: &HashMap<String, HashSet<String>>,
-) -> Option<(String, MobVisibility)> {
-    let slot = components
-        .get("minecraft:equippable")?
-        .get("slot")?
-        .as_str()?
-        .to_owned();
-    Some((
-        slot,
-        parse_mob_visibility(components.get("minecraft:mob_visibility")?, tags)?,
-    ))
-}
-
 impl Items {
     /// Load item data; bind the world's damage catalog before preparing recipes.
     pub fn load(
@@ -1402,8 +1384,11 @@ impl Items {
                     attack_speed: modifier("minecraft:attack_speed"),
                 },
             );
-            if let Some(parsed) = worn_mob_visibility(c, &entity_tags) {
-                mob_visibility.insert(id.clone(), parsed);
+            if let Some(parsed) = c
+                .get("minecraft:mob_visibility")
+                .and_then(|v| parse_mob_visibility(v, &entity_tags))
+            {
+                mob_visibility.insert(id.clone(), Arc::new(parsed));
             }
             order.push(id);
         }
@@ -1499,24 +1484,23 @@ impl Items {
     pub fn villager_food(&self, item: &str) -> Option<i32> {
         self.get(item).map(|i| i.villager_food.unwrap_or(0))
     }
-    /// `ItemStack.get(DataComponents.MOB_VISIBILITY).visibility()` when the
-    /// prototype's equippable slot is `slot` and `targeting` is in
-    /// `targetingEntityTypes`. None otherwise (`getVisibilityPercent` skips it).
-    pub fn worn_visibility(&self, item: &str, slot: &str, targeting: &str) -> Option<f32> {
-        let (equip, vis) = self.mob_visibility.get(item)?;
-        if equip == slot && vis.targeting.contains(targeting) {
-            Some(vis.visibility)
-        } else {
-            None
+    /// `stack.get(DataComponents.MOB_VISIBILITY)`: the stack's own component,
+    /// else its item's unless the stack removes it.
+    pub fn mob_visibility(&self, stack: &ItemStack) -> Option<Arc<MobVisibility>> {
+        const ID: &str = "minecraft:mob_visibility";
+        if let Some(data) = stack.data() {
+            if let Some(own) = data.other(ID) {
+                return crate::item_data::ingredient_components::mob_visibility(
+                    own,
+                    &self.entity_type_tags,
+                )
+                .map(Arc::new);
+            }
+            if crate::item_data::ingredient_components::removed(stack, ID) {
+                return None;
+            }
         }
-    }
-    /// Record one prototype's `equippable` and `mob_visibility` the way `load`
-    /// reads them from the default-component report.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn insert_mob_visibility_component(&mut self, id: &str, components: &Value) {
-        if let Some(parsed) = worn_mob_visibility(components, &HashMap::new()) {
-            self.mob_visibility.insert(Arc::from(id), parsed);
-        }
+        self.mob_visibility.get(&stack.item).cloned()
     }
     /// The instrument a goat horn plays: its `instrument` component's
     /// registry entry or inline instrument.
@@ -2247,40 +2231,33 @@ impl Items {
         };
         ctx.evaluate_named_root(table, random, id)
     }
+    /// `LootTable.getRandomItems` of an entity's table `id`.
     pub fn entity_drops<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
     ) -> Vec<ItemStack> {
-        self.entity_drops_with(entity, killed_by_player, held, random, None, None, false)
+        self.entity_drops_with(id, killed_by_player, held, random, None, None, false)
     }
     /// Command output retains emitted empty positions when replacing slots.
     pub fn entity_drops_for_command<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
         keep_empty: bool,
     ) -> Vec<ItemStack> {
-        self.entity_drops_with(
-            entity,
-            killed_by_player,
-            held,
-            random,
-            None,
-            None,
-            keep_empty,
-        )
+        self.entity_drops_with(id, killed_by_player, held, random, None, None, keep_empty)
     }
     /// [`Self::entity_drops`] with `level` asked each time
     /// `enchanted_count_increase` or `random_chance_with_enchanted_bonus`
     /// reads the attacker's level.
     pub fn entity_drops_asked<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
@@ -2293,7 +2270,7 @@ impl Items {
             (level.borrow_mut())(random, id, read).max(0) as u32
         };
         self.entity_drops_with(
-            entity,
+            id,
             killed_by_player,
             held,
             random,
@@ -2305,7 +2282,7 @@ impl Items {
     /// Command drops with a live entity predicate context.
     pub fn entity_drops_with_target<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         target: &horizon_world::loot::LootEntity,
@@ -2314,7 +2291,7 @@ impl Items {
         keep_empty: bool,
     ) -> Vec<ItemStack> {
         self.entity_drops_with(
-            entity,
+            id,
             killed_by_player,
             held,
             random,
@@ -2326,7 +2303,7 @@ impl Items {
     /// Command drops with a live target and an answer at each enchanted-level read.
     pub fn entity_drops_asked_with_target<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         target: &horizon_world::loot::LootEntity,
@@ -2341,7 +2318,7 @@ impl Items {
             (level.borrow_mut())(random, id, read).max(0) as u32
         };
         self.entity_drops_with(
-            entity,
+            id,
             killed_by_player,
             held,
             random,
@@ -2352,7 +2329,7 @@ impl Items {
     }
     fn entity_drops_with<R: RandomSource>(
         &self,
-        entity: &str,
+        id: &str,
         killed_by_player: bool,
         held: Option<&ItemStack>,
         random: &mut R,
@@ -2360,8 +2337,7 @@ impl Items {
         target: Option<EntityTarget<'_>>,
         keep_empty: bool,
     ) -> Vec<ItemStack> {
-        let name = entity.trim_start_matches("minecraft:");
-        let Some(table) = self.loot.get(&format!("minecraft:entities/{name}")) else {
+        let Some(table) = self.loot.get(id) else {
             return vec![];
         };
         let empty = horizon_world::chunk::BlockProperties::new();
@@ -2373,7 +2349,7 @@ impl Items {
             keep_empty,
             ..LootContext::new(self, "", &empty)
         };
-        ctx.evaluate_named_root(table, random, &format!("minecraft:entities/{name}"))
+        ctx.evaluate_named_root(table, random, id)
     }
 }
 /// `DataComponents.BLOCK_STATE`.
@@ -2564,6 +2540,8 @@ struct LootContext<'a, R> {
     keep_empty: bool,
     /// [`BlockLootRoll::dynamic`]; other rolls have none.
     dynamic: &'a [ItemStack],
+    /// A command's test of a condition (`LootContextParamSets.COMMAND`): it answers every one.
+    command: Option<&'a dyn Fn(&Value) -> bool>,
 }
 /// `ContextIntProvider.getInt` outside a roll, for `/item modify`.
 pub fn int_provider(v: &Value, random: &mut impl RandomSource) -> i32 {
@@ -2720,6 +2698,7 @@ impl<'a, R> LootContext<'a, R> {
             location: None,
             keep_empty: false,
             dynamic: &[],
+            command: None,
         }
     }
 }
@@ -2836,6 +2815,9 @@ impl<R: RandomSource> LootContext<'_, R> {
         let Some(_level) = horizon_world::loot::nesting::enter() else {
             return false;
         };
+        if let Some(holds) = self.command {
+            return holds(c);
+        }
         if let Some(holds) = self.stock_condition(c) {
             return holds;
         }
@@ -3378,6 +3360,12 @@ impl<R: RandomSource> LootContext<'_, R> {
                 continue;
             }
             match &*full(f["type"].as_str().or(f["function"].as_str()).unwrap_or("")) {
+                // These read the tool, the block or the attacker, which a command
+                // doesn't have: vanilla refuses them.
+                "minecraft:apply_bonus"
+                | "minecraft:copy_state"
+                | "minecraft:enchanted_count_increase"
+                    if self.command.is_some() => {}
                 "minecraft:set_count" => {
                     let n = Self::int_number(&f["count"], random);
                     let base = if f["add"].as_bool() == Some(true) {
@@ -5229,7 +5217,7 @@ mod tests {
                 assert_eq!(named_rng.next_long(), continuation);
                 let mut entity_rng = LegacyRandom::new(seed);
                 let entity = items.entity_drops_for_command(
-                    "minecraft:pig",
+                    "minecraft:entities/pig",
                     false,
                     None,
                     &mut entity_rng,
@@ -5409,7 +5397,12 @@ mod tests {
         // The last pool's chance draws: the random has moved on, as far as unsplit.
         assert_ne!(random.clone().next_long(), LegacyRandom::new(5).next_long());
         assert_eq!(random.next_long(), unsplit.next_long());
-        let mob = items.entity_drops("minecraft:test", false, None, &mut LegacyRandom::new(5));
+        let mob = items.entity_drops(
+            "minecraft:entities/test",
+            false,
+            None,
+            &mut LegacyRandom::new(5),
+        );
         assert_eq!(summary(mob), expected);
     }
 
@@ -5641,9 +5634,9 @@ mod tests {
                 let mut old = LegacyRandom::new(seed);
                 let mut bound = old.clone();
                 let expected =
-                    items.entity_drops("minecraft:test", by_player, Some(&held), &mut old);
+                    items.entity_drops("minecraft:entities/test", by_player, Some(&held), &mut old);
                 let actual = items.entity_drops_with_target(
-                    "minecraft:test",
+                    "minecraft:entities/test",
                     by_player,
                     Some(&held),
                     &target,
@@ -5688,7 +5681,7 @@ mod tests {
                 target.sheep = Some((color.into(), sheared));
                 let mut random = LegacyRandom::new(36);
                 let actual = items.entity_drops_with_target(
-                    "minecraft:sheep",
+                    "minecraft:entities/sheep",
                     true,
                     None,
                     &target,
@@ -5702,7 +5695,12 @@ mod tests {
                 );
                 assert!(
                     items
-                        .entity_drops("minecraft:sheep", true, None, &mut LegacyRandom::new(36))
+                        .entity_drops(
+                            "minecraft:entities/sheep",
+                            true,
+                            None,
+                            &mut LegacyRandom::new(36)
+                        )
                         .is_empty()
                 );
             }
@@ -6323,6 +6321,7 @@ mod tests {
             location: None,
             keep_empty: false,
             dynamic: &[],
+            command: None,
         }
     }
 
@@ -7134,7 +7133,7 @@ mod tests {
         target.nbt = Some(nbt);
         target.profile = Some(Tag::compound([("name", Tag::String("Bob".into()))]));
         let drops = items.entity_drops_with_target(
-            "minecraft:pig",
+            "minecraft:entities/pig",
             false,
             None,
             &target,

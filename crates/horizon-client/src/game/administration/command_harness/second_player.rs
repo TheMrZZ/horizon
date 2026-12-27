@@ -174,21 +174,15 @@ impl Game<'_> {
         let uuid = op_uuid(op)?;
         let attack = op["click"] == "attack";
         let hub = self.harness_hub()?;
-        let id = match hub.guests.iter().find(|g| g.uuid == uuid) {
-            Some(player) => Some(player.entity_id),
-            None => {
-                let level = hub.guest(conn).map(|g| g.dimension);
-                level
-                    .and_then(|level| {
-                        self.in_guest_level(level, |g, _| {
-                            crate::game::native_entities::target_id(g.target_by_uuid(uuid)?)
-                        })
-                    })
-                    .map(|id| id as i32)
-            }
-        };
-        let id = id.ok_or("player click: no such entity")?;
-        self.in_owner_level(|g| {
+        let player = hub.guests.iter().find(|g| g.uuid == uuid);
+        let player = player.map(|g| g.entity_id);
+        let level = hub.guest(conn).map(|g| g.dimension);
+        let level = level.ok_or("player click: no such player")?;
+        self.in_guest_level(level, |g, _| {
+            let id = player.or_else(|| {
+                let id = crate::game::native_entities::target_id(g.target_by_uuid(uuid)?)?;
+                Some(id as i32)
+            })?;
             g.lan_guest_packet(
                 conn,
                 if attack {
@@ -202,8 +196,9 @@ impl Game<'_> {
                     })
                 },
             );
-            Ok(())
+            Some(())
         })
+        .ok_or_else(|| "player click: no such entity".into())
     }
 
     /// `Level.gameEvent(GameEvent.STEP, position, Context.of(player))`: the
