@@ -174,10 +174,10 @@ impl Game<'_> {
         let uuid = op_uuid(op)?;
         let attack = op["click"] == "attack";
         let hub = self.harness_hub()?;
-        let player = hub.guests.iter().find(|g| g.uuid == uuid);
-        let player = player.map(|g| g.entity_id);
         let level = hub.guest(conn).map(|g| g.dimension);
         let level = level.ok_or("player click: no such player")?;
+        let mut here = hub.guests.iter().filter(|g| g.dimension == level);
+        let player = here.find(|g| g.uuid == uuid).map(|g| g.entity_id);
         self.in_guest_level(level, |g, _| {
             let id = player.or_else(|| {
                 let id = crate::game::native_entities::target_id(g.target_by_uuid(uuid)?)?;
