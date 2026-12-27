@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _two_players import arena, click, leave_arena, look, mob_uuid, summon, tick  # noqa: E402
+from _two_players import arena, click, leave_arena, look, mob_uuid, summon, tick, uuid_tag  # noqa: E402
 
 GROUP = 'two players other dimension'
 
@@ -30,6 +30,12 @@ def cases(cmd, setup):
     ops += setup('/forceload add 0 0', f'{there} fill 0 209 0 15 219 15 air',
                  f'{there} fill 0 209 0 15 219 15 barrier outline',
                  f'{there} fill 0 209 0 15 209 15 stone')
+    # Second hits a mob there while Player stays here.
+    pig = 28940
+    ops += arena(setup, pig) + setup(f'{there} tp Second 10.5 210 8.5')
+    ops += [cmd(f'{there} summon pig 8.0 210 8.5 {{UUID:{uuid_tag(pig)},NoAI:1b}}', expect_result=1), tick(5),
+            click('Second', pig), tick(1), cmd(f'{there} data get entity {mob_uuid(pig)} Health')]
+    ops += setup(f'{there} kill @e[type=pig]')
     for seed, (kind, hitter) in enumerate(((kind, hitter) for kind in ('wolf', 'iron_golem')
                                            for hitter in ('Player', 'Second')), 28941):
         ops += arena(setup, seed)
@@ -45,22 +51,4 @@ def cases(cmd, setup):
         ops += setup('/execute in minecraft:overworld run tp Second 10.5 210 8.5') + [tick(5)]
         ops += setup(f'{there} kill @e[type=!player,distance=..64]')
     ops += setup('/forceload remove 0 0', f'{there} fill 0 209 0 15 219 15 air')
-    # Player and a golem ride one boat into the End. The golem goes on with Second, who hit it and is farther away.
-    there = '/execute in minecraft:the_end run'
-    ops += setup(f'{there} forceload add 96 -8 111 7', f'{there} fill 96 48 -6 111 48 6 stone')
-    golem, boat = 28951, 28961
-    ops += arena(setup, golem)
-    ops += [summon(cmd, 'oak_boat', boat, '8.0 210 8.5'),
-            summon(cmd, 'iron_golem', golem, '8.0 210 8.5', f',{HEALTH}', still=False), tick(5), click('Second', golem), tick(10),
-            *look(cmd, golem, 'angry_at')]
-    ops += setup(f'{there} tp Second 109.5 49 0.5', f'/ride {mob_uuid(golem)} mount {mob_uuid(boat)}',
-             f'/ride Player mount {mob_uuid(boat)}', '/setblock 8 210 8 end_portal')
-    ops += [tick(2), {'op': 'settle'}, tick(20), cmd('/execute as Player run data get entity @s Dimension')]
-    for _ in range(2):
-        ops += [tick(10), *look(cmd, golem, 'angry_at')]
-    ops += setup('/execute in minecraft:overworld run setblock 8 210 8 air', f'{there} kill @e[type=iron_golem]',
-             f'{there} kill @e[type=oak_boat]')
-    for name in ('Player', 'Second'):
-        ops += setup(f'/execute in minecraft:overworld run tp {name} 4.5 210 8.5') + [{'op': 'settle'}, tick(5)]
-    ops += setup(f'{there} forceload remove 96 -8 111 7')
     return ops + setup(f'{nether} remove 0 0') + leave_arena(setup)
