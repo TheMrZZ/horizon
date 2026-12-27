@@ -2419,8 +2419,11 @@ impl Game<'_> {
         let saved = self.save_level_queued();
         // Whatever the save did, the level in place is the one before.
         self.enter_level(back)?;
-        let tickets_failed = match saved {
-            Err(error) if error.is::<super::persist::TicketSaveError>() => {
+        let save_incomplete = match saved {
+            Err(error)
+                if error.is::<super::persist::TicketSaveError>()
+                    || error.is::<super::persist::AttachmentSaveError>() =>
+            {
                 log::error!("{error}; the level stays open and its next close tries again");
                 true
             }
@@ -2430,7 +2433,7 @@ impl Game<'_> {
             }
         };
         if let Some(p) = self.levels.parked.get_mut(&dim) {
-            if tickets_failed {
+            if save_incomplete {
                 p.not_closing();
             } else {
                 p.closing = true;
