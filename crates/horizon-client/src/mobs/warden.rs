@@ -742,11 +742,18 @@ fn handle_hurt(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
             if w.selected_player().map(|p| p.uuid) != Some(uuid)
                 && !turn_on_attacker(m, w, uuid, direct, events)
             {
-                // A disconnected attacker, or a second player's hit while the
-                // warden has a target, cannot use this tick's Who::Player.
-                let anger = &mut m.extra.warden.as_mut().unwrap().anger.unloaded;
-                let anger = anger.entry(uuid).or_default();
-                *anger = anger.saturating_add(amount).min(MAX_ANGER);
+                // A player who left keeps anger under their UUID. A player
+                // still in the level must pass canTargetEntity to gain anger.
+                if as_named_player(m, w, uuid, |m, w| can_target(w, m.id, Who::Player))
+                    != Some(false)
+                {
+                    m.extra
+                        .warden
+                        .as_mut()
+                        .unwrap()
+                        .anger
+                        .increase_unseen(uuid, amount);
+                }
                 continue;
             }
             m.extra.warden.as_mut().unwrap().anger.hurt_player = Some(uuid);
