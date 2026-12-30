@@ -799,6 +799,7 @@ fn turn_on_attacker(
     });
     if let Some(st) = m.extra.warden.as_mut() {
         st.release_absent_player(Some(uuid));
+        st.anger.seen(uuid);
     }
     true
 }
